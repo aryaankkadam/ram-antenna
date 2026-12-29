@@ -168,16 +168,7 @@ export async function digitizePlotImage(file: File): Promise<PlotTraceReading> {
       }
     }
 
-    if (bestBin < 0) {
-      return {
-        detected: false,
-        sampleCount: 0,
-        confidence: 0,
-        note: "No continuous colored S11 trace curve detected (image may be a photo or black-and-white figure).",
-      };
-    }
-
-    const hueNames = [
+    let traceLabel = bestBin >= 0 ? [
       "Red",
       "Orange",
       "Amber",
@@ -190,8 +181,39 @@ export async function digitizePlotImage(file: File): Promise<PlotTraceReading> {
       "Indigo",
       "Purple",
       "Magenta",
-    ];
-    const pts = bucketPts[bestBin];
+    ][bestBin] : "";
+    let pts = bestBin >= 0 ? bucketPts[bestBin] : [];
+
+    // Monochrome / black-ink / white-trace fallback for B&W IEEE/MATLAB/CST plots
+    if (bestBin < 0) {
+      const monoPts: { x: number; y: number }[] = [];
+      for (let y = y0 + 4; y < y1 - 4; y++) {
+        // Skip horizontal gridlines
+        if (rowEdge[y] > bw * 0.45) continue;
+        for (let x = x0 + 4; x < x1 - 4; x++) {
+          if (colEdge[x] > bh * 0.45) continue;
+          const idx = (y * w + x) * 4;
+          const lum = (0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2]) / 255;
+          if (isLight ? lum < 0.36 : lum > 0.72) {
+            monoPts.push({ x, y });
+          }
+        }
+      }
+      if (monoPts.length >= 25) {
+        pts = monoPts;
+        traceLabel = isLight ? "Monochrome Dark" : "Monochrome Light";
+      }
+    }
+
+    if (pts.length < 20) {
+      return {
+        detected: false,
+        sampleCount: 0,
+        confidence: 0,
+        note: "No continuous S11 trace curve detected (image may be a 3D CAD view or antenna photo).",
+      };
+    }
+
     // For each x column, take the median y pixel of the curve
     const byCol = new Map<number, number[]>();
     for (const p of pts) {
@@ -221,14 +243,14 @@ export async function digitizePlotImage(file: File): Promise<PlotTraceReading> {
     return {
       detected: curve.length >= 20,
       box: { x0, y0, x1, y1, w: bw, h: bh },
-      traceColor: hueNames[bestBin],
+      traceColor: traceLabel,
       sampleCount: curve.length,
       xDipNorm: Number(dipX.toFixed(3)),
       yDipNorm: Number(dipY.toFixed(3)),
       dipPoints: downsampled,
       curvePoints,
       confidence: curve.length > bw * 0.45 && dipY > 0.35 ? 0.78 : 0.52,
-      note: `Digitized ${hueNames[bestBin]} trace (${curve.length} columns): deepest dip at ${(dipX * 100).toFixed(1)}% along X-axis, ${(dipY * 100).toFixed(0)}% down Y-axis.`,
+      note: `Digitized ${traceLabel} trace (${curve.length} columns): deepest dip at ${(dipX * 100).toFixed(1)}% along X-axis, ${(dipY * 100).toFixed(0)}% down Y-axis.`,
     };
   } catch {
     return { detected: false, sampleCount: 0, confidence: 0, note: "Could not inspect image pixels." };
@@ -260,8 +282,8 @@ function parseAxisAndMarkers(text: string): {
 
   const norm = text
     .replace(/[−–—]/g, "-")
-    .replace(/\bGH[2Z]\b/gi, "GHz")
-    .replace(/\bMH[2Z]\b/gi, "MHz")
+    .replace(/\bG\s*H\s*[2Zz]\b/gi, "GHz")
+    .replace(/\bM\s*H\s*[2Zz]\b/gi, "MHz")
     .replace(/\bd[8B]\b/g, "dB");
 
   // Marker style: "m1 2.45 GHz -23.4 dB", "o 1: 4.800 GHz, -24.5 dB", "Mkr1 3.5 GHz -18 dB", "X: 2.45 Y: -23.4"
@@ -279,14 +301,19 @@ function parseAxisAndMarkers(text: string): {
     }
   }
 
-  // Axis frequency line detection: look for >= 3 ascending numbers on a line (preferring GHz/Freq lines)
+  // Axis frequency line detection: look for >= 3 ascending numbers on a line (GHz or MHz)
   const lines = norm.split(/\r?\n/);
+  const fullIsMhz = /\bmhz\b/i.test(norm) && !/\bghz\b/i.test(norm);
   let bestSeq: number[] = [];
-  for (const line of lines) {
-    if (/db|vswr|gain|theta|phi|mm|-\s*\d/i.test(line)) continue;
-    const nums = (line.match(/\b\d{1,2}(?:\.\d{1,2})?\b/g) || [])
-      .map(Number)
-      .filter((n) => n >= 0 && n <= 45);
+  for (const rawLine of lines) {
+    if (/vswr|gain|theta|phi|\bmm\b/i.test(rawLine)) continue;
+    // Strip leading negative Y-axis tick (e.g. "-30  1  2  3  4  5") so X-axis is not skipped
+    const line = rawLine.replace(/^\s*-\s*\d+(?:\.\d+)?\s+/, " ");
+    const lineIsMhz = /\bmhz\b/i.test(line) || fullIsMhz;
+    const rawNums = (line.match(/\b\d{1,5}(?:\.\d{1,3})?\b/g) || []).map(Number);
+    const nums = rawNums
+      .map((n) => (lineIsMhz || n >= 100 ? Number((n * 0.001).toFixed(4)) : n))
+      .filter((n) => Number.isFinite(n) && n >= 0 && n <= 45);
     if (nums.length < 3) continue;
     let ascending = true;
     for (let i = 1; i < nums.length; i++) {
@@ -295,8 +322,8 @@ function parseAxisAndMarkers(text: string): {
         break;
       }
     }
-    if (ascending && nums[nums.length - 1] - nums[0] >= 0.2 && nums.length > bestSeq.length) {
-      if (/ghz|freq/i.test(line) || nums.length >= 4) bestSeq = nums;
+    if (ascending && nums[nums.length - 1] - nums[0] >= 0.08 && nums.length > bestSeq.length) {
+      if (/ghz|mhz|freq/i.test(line) || nums.length >= 4) bestSeq = nums;
     }
   }
   if (bestSeq.length >= 3) {
@@ -389,17 +416,20 @@ export function estimateFromPlotAndOcr(
  * Prepare an image canvas optimized for OCR: upscale small screenshots,
  * grayscale contrast stretch, and invert dark CST/HFSS/VNA backgrounds.
  */
-async function prepareOcrCanvas(file: File): Promise<HTMLCanvasElement | File> {
+async function prepareOcrCanvas(file: File, cropBottomRatio?: number): Promise<HTMLCanvasElement | File> {
   if (typeof document === "undefined") return file;
   const url = URL.createObjectURL(file);
   try {
     const img = new Image();
     img.src = url;
     await img.decode();
-    const longSide = Math.max(img.width, img.height);
-    const scale = longSide < 900 ? Math.min(2.5, 1300 / Math.max(1, longSide)) : Math.min(1, 1800 / longSide);
+    const sy = cropBottomRatio ? Math.floor(img.height * (1 - cropBottomRatio)) : 0;
+    const sh = Math.max(20, img.height - sy);
+    const longSide = Math.max(img.width, sh);
+    const targetLong = cropBottomRatio ? 1500 : 1300;
+    const scale = longSide < 900 ? Math.min(2.8, targetLong / Math.max(1, longSide)) : Math.min(1, 1800 / longSide);
     const w = Math.max(100, Math.round(img.width * scale));
-    const h = Math.max(80, Math.round(img.height * scale));
+    const h = Math.max(60, Math.round(sh * scale));
     const canvas = document.createElement("canvas");
     canvas.width = w;
     canvas.height = h;
@@ -407,7 +437,7 @@ async function prepareOcrCanvas(file: File): Promise<HTMLCanvasElement | File> {
     if (!ctx) return file;
     ctx.fillStyle = "#fff";
     ctx.fillRect(0, 0, w, h);
-    ctx.drawImage(img, 0, 0, w, h);
+    ctx.drawImage(img, 0, sy, img.width, sh, 0, 0, w, h);
 
     const imgData = ctx.getImageData(0, 0, w, h);
     const { data } = imgData;
@@ -463,8 +493,16 @@ export async function runBrowserOcr(
       },
     });
     const res = await worker.recognize(source);
+    let rawText = String(res?.data?.text || "").trim();
+    const firstParsed = parseRfText(rawText, "image-analysis");
+    const firstMarkers = parseAxisAndMarkers(rawText);
+    if (!firstParsed.detectedFreqGhz && firstMarkers.axisMinGhz === undefined) {
+      const axisCrop = await prepareOcrCanvas(file, 0.32);
+      const axisRes = await worker.recognize(axisCrop);
+      const axisText = String(axisRes?.data?.text || "").trim();
+      if (axisText) rawText = `${rawText}\n${axisText}`.trim();
+    }
     await worker.terminate();
-    const rawText = String(res?.data?.text || "").trim();
     const parsed = parseRfText(rawText, "image-analysis");
     const markers = parseAxisAndMarkers(rawText);
 

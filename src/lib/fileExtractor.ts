@@ -73,8 +73,8 @@ export function parseRfText(
   // Normalize common OCR quirks (Unicode minus, GHz/MHz lookalikes, dB lookalikes)
   const norm = text
     .replace(/[−–—]/g, "-")
-    .replace(/\bGH[2Z]\b/gi, "GHz")
-    .replace(/\bMH[2Z]\b/gi, "MHz")
+    .replace(/\bG\s*H\s*[2Zz]\b/gi, "GHz")
+    .replace(/\bM\s*H\s*[2Zz]\b/gi, "MHz")
     .replace(/\bdB[i1l|!]\b/gi, "dBi")
     .replace(/\bd[8B]\b/g, "dB")
     .replace(/[€£]/g, "ε");
@@ -105,10 +105,10 @@ export function parseRfText(
     }
   }
 
-  // Frequency (GHz / MHz) — prefer explicit resonant/center/marker labels over BW values
+  // Frequency (GHz / MHz) — prefer explicit resonant/center/marker/@ labels over BW values
   const freqLabeled = [
     ...norm.matchAll(
-      /(?:reson(?:ant|ance)?|operat(?:ing|ion)|center|design|target|f\s*[_-]?\s*(?:0|o|r|res|c)|freq(?:uency)?|mkr\s*\d*|marker\s*\d*|m\d)\s*[:=≈@\s]{0,6}(\d{1,3}(?:\.\d{1,4})?)\s*(ghz|mhz)/gi,
+      /(?:reson(?:ant|ance)?|operat(?:ing|ion)|center|design|target|f\s*[_-]?\s*(?:0|o|r|res|c)|freq(?:uency)?|mkr\s*\d*|marker\s*\d*|m\d|\bat\b|@)\s*[:=≈@\s]{0,6}(\d{1,4}(?:\.\d{1,4})?)\s*(ghz|mhz)/gi,
     ),
   ];
   const parseFreqCandidate = (numStr: string, unit: string) => {
