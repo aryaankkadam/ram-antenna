@@ -13,6 +13,7 @@ export interface PlotTraceReading {
   xDipNorm?: number; // 0 = left axis, 1 = right axis
   yDipNorm?: number; // 0 = top axis (0 dB), 1 = bottom axis (min dB)
   dipPoints?: { x: number; y: number }[]; // normalized 0..1 curve preview
+  curvePoints?: { x: number; y: number }[]; // denser curve for -10 dB crossing measurement
   confidence: number;
   note: string;
 }
@@ -22,6 +23,8 @@ export interface OcrReading {
   text: string;
   axisMinGhz?: number;
   axisMaxGhz?: number;
+  axisMinDb?: number;
+  axisMaxDb?: number;
   markerFreqGhz?: number;
   markerS11Db?: number;
   fields: ExtractedField[];
@@ -30,15 +33,27 @@ export interface OcrReading {
   detectedSubstrate?: string;
   detectedEr?: number;
   detectedThicknessMm?: number;
+  detectedFeed?: string;
+  detectedPolarization?: string;
   detectedPatchW?: number;
   detectedPatchL?: number;
   detectedS11Db?: number;
+  detectedS12Db?: number;
   detectedVswr?: number;
   detectedGainDbi?: number;
+  detectedDirectivityDbi?: number;
   detectedBandwidthGhz?: number;
   detectedEfficiencyPct?: number;
   detectedBeamwidthDeg?: number;
   error?: string;
+}
+
+export interface PlotOcrFusion {
+  f0Ghz?: number;
+  s11Db?: number;
+  bandwidthGhz?: number;
+  source?: "ocr-text" | "ocr-plot";
+  note?: string;
 }
 
 /**
@@ -54,7 +69,7 @@ export async function digitizePlotImage(file: File): Promise<PlotTraceReading> {
     const img = new Image();
     img.src = url;
     await img.decode();
-    const maxW = 420;
+    const maxW = 480;
     const scale = Math.min(1, maxW / Math.max(img.width, img.height));
     const w = Math.max(60, Math.round(img.width * scale));
     const h = Math.max(40, Math.round(img.height * scale));
@@ -122,7 +137,7 @@ export async function digitizePlotImage(file: File): Promise<PlotTraceReading> {
         const mx = Math.max(r, g, b);
         const mn = Math.min(r, g, b);
         const sat = mx - mn;
-        if (sat < 0.28 || mx < 0.25) continue;
+        if (sat < 0.26 || mx < 0.24) continue;
         let hue = 0;
         if (mx === r) hue = ((g - b) / sat + (g < b ? 6 : 0)) / 6;
         else if (mx === g) hue = ((b - r) / sat + 2) / 6;
@@ -139,7 +154,8 @@ export async function digitizePlotImage(file: File): Promise<PlotTraceReading> {
     for (let bin = 0; bin < 12; bin++) {
       const pts = bucketPts[bin];
       if (pts.length < 25) continue;
-      let minX = w, maxX = 0;
+      let minX = w,
+        maxX = 0;
       for (const p of pts) {
         if (p.x < minX) minX = p.x;
         if (p.x > maxX) maxX = p.x;
@@ -161,7 +177,20 @@ export async function digitizePlotImage(file: File): Promise<PlotTraceReading> {
       };
     }
 
-    const hueNames = ["Red", "Orange", "Amber", "Yellow-Green", "Green", "Teal", "Cyan", "Sky Blue", "Blue", "Indigo", "Purple", "Magenta"];
+    const hueNames = [
+      "Red",
+      "Orange",
+      "Amber",
+      "Yellow-Green",
+      "Green",
+      "Teal",
+      "Cyan",
+      "Sky Blue",
+      "Blue",
+      "Indigo",
+      "Purple",
+      "Magenta",
+    ];
     const pts = bucketPts[bestBin];
     // For each x column, take the median y pixel of the curve
     const byCol = new Map<number, number[]>();
@@ -188,6 +217,7 @@ export async function digitizePlotImage(file: File): Promise<PlotTraceReading> {
     }
 
     const downsampled = curve.filter((_, i) => i % Math.max(1, Math.floor(curve.length / 60)) === 0);
+    const curvePoints = curve.filter((_, i) => i % Math.max(1, Math.floor(curve.length / 160)) === 0);
     return {
       detected: curve.length >= 20,
       box: { x0, y0, x1, y1, w: bw, h: bh },
@@ -196,6 +226,7 @@ export async function digitizePlotImage(file: File): Promise<PlotTraceReading> {
       xDipNorm: Number(dipX.toFixed(3)),
       yDipNorm: Number(dipY.toFixed(3)),
       dipPoints: downsampled,
+      curvePoints,
       confidence: curve.length > bw * 0.45 && dipY > 0.35 ? 0.78 : 0.52,
       note: `Digitized ${hueNames[bestBin]} trace (${curve.length} columns): deepest dip at ${(dipX * 100).toFixed(1)}% along X-axis, ${(dipY * 100).toFixed(0)}% down Y-axis.`,
     };
@@ -207,39 +238,52 @@ export async function digitizePlotImage(file: File): Promise<PlotTraceReading> {
 }
 
 /**
- * Extracts likely X-axis frequency range (min/max GHz) and marker readings from OCR text.
+ * Extracts likely X-axis frequency range (min/max GHz), Y-axis dB range (min/max dB),
+ * and marker readings from OCR text (CST, HFSS, VNA, MATLAB).
  */
 function parseAxisAndMarkers(text: string): {
   axisMinGhz?: number;
   axisMaxGhz?: number;
+  axisMinDb?: number;
+  axisMaxDb?: number;
   markerFreqGhz?: number;
   markerS11Db?: number;
 } {
   const out: {
     axisMinGhz?: number;
     axisMaxGhz?: number;
+    axisMinDb?: number;
+    axisMaxDb?: number;
     markerFreqGhz?: number;
     markerS11Db?: number;
   } = {};
 
-  // Marker style: "m1 2.45 GHz -23.4 dB" or "f=4.80GHz, S11=-26.2dB" or "(3.5, -24.1)"
-  const mPair = text.match(
-    /(?:m\d|marker|f0?|freq)?[^\n\d]{0,10}(\d{1,2}(?:\.\d{1,3})?)\s*(?:ghz)?[,;\s]+([−-]\s*\d{1,2}(?:\.\d{1,2})?)\s*(?:db)?/i,
-  );
+  const norm = text
+    .replace(/[−–—]/g, "-")
+    .replace(/\bGH[2Z]\b/gi, "GHz")
+    .replace(/\bMH[2Z]\b/gi, "MHz")
+    .replace(/\bd[8B]\b/g, "dB");
+
+  // Marker style: "m1 2.45 GHz -23.4 dB", "o 1: 4.800 GHz, -24.5 dB", "Mkr1 3.5 GHz -18 dB", "X: 2.45 Y: -23.4"
+  const mPair =
+    norm.match(
+      /(?:m\d|marker\s*\d*|mkr\s*\d*|o\s*\d+:|f0?|freq(?:uency)?)?[^\n\d]{0,12}(\d{1,2}(?:\.\d{1,4})?)\s*(?:ghz)?[,;\s]+(-\s*\d{1,2}(?:\.\d{1,2})?)\s*(?:db)?/i,
+    ) ||
+    norm.match(/x\s*[:=]\s*(\d{1,2}(?:\.\d{1,4})?)[^\n-]{0,20}y\s*[:=]\s*(-\s*\d{1,2}(?:\.\d{1,2})?)/i);
   if (mPair) {
     const f = Number(mPair[1]);
-    const s = Number(mPair[2].replace("−", "-").replace(/\s+/g, ""));
-    if (f >= 0.1 && f <= 45 && s <= -5 && s >= -60) {
+    const s = Number(mPair[2].replace(/\s+/g, ""));
+    if (f >= 0.1 && f <= 45 && s <= -5 && s >= -65) {
       out.markerFreqGhz = f;
       out.markerS11Db = s;
     }
   }
 
-  // Axis frequency line detection: look for >= 3 ascending numbers on a line mentioning GHz/Freq
-  const lines = text.split(/\r?\n/);
+  // Axis frequency line detection: look for >= 3 ascending numbers on a line (preferring GHz/Freq lines)
+  const lines = norm.split(/\r?\n/);
   let bestSeq: number[] = [];
   for (const line of lines) {
-    if (/db|vswr|gain|theta|phi|mm/i.test(line)) continue;
+    if (/db|vswr|gain|theta|phi|mm|-\s*\d/i.test(line)) continue;
     const nums = (line.match(/\b\d{1,2}(?:\.\d{1,2})?\b/g) || [])
       .map(Number)
       .filter((n) => n >= 0 && n <= 45);
@@ -259,7 +303,144 @@ function parseAxisAndMarkers(text: string): {
     out.axisMinGhz = bestSeq[0];
     out.axisMaxGhz = bestSeq[bestSeq.length - 1];
   }
+
+  // Detect Y-axis dB ticks (e.g. 0, -5, -10, -15, -20, -30, -40)
+  const negDbTicks = (norm.match(/(?:^|[\s,(])(-\s*[1-6]?\d)(?:\.\d)?(?=[\s,)]|$|dB)/gim) || [])
+    .map((t) => Number(t.replace(/^[\s,(]+/, "").replace(/\s+/g, "")))
+    .filter((n) => Number.isFinite(n) && n <= -5 && n >= -60 && n % 5 === 0);
+  const uniqDb = Array.from(new Set(negDbTicks)).sort((a, b) => a - b);
+  if (uniqDb.length >= 2) {
+    out.axisMinDb = uniqDb[0];
+    out.axisMaxDb = /\b0\s*(?:dB)?\b/.test(norm) ? 0 : Math.min(0, uniqDb[uniqDb.length - 1] + 5);
+  }
+
   return out;
+}
+
+/**
+ * Fuse digitized S11 curve + OCR readings into best direct f0, S11, and -10 dB BW estimate.
+ */
+export function estimateFromPlotAndOcr(
+  plotTrace?: PlotTraceReading,
+  ocr?: OcrReading,
+): PlotOcrFusion {
+  if (!ocr) return {};
+  if (ocr.detectedFreqGhz && ocr.detectedFreqGhz >= 0.1 && ocr.detectedFreqGhz <= 45) {
+    return {
+      f0Ghz: ocr.detectedFreqGhz,
+      s11Db: ocr.detectedS11Db,
+      bandwidthGhz: ocr.detectedBandwidthGhz,
+      source: "ocr-text",
+      note: `Read f0 = ${ocr.detectedFreqGhz} GHz directly from image text.`,
+    };
+  }
+  if (
+    ocr.axisMinGhz !== undefined &&
+    ocr.axisMaxGhz !== undefined &&
+    ocr.axisMaxGhz > ocr.axisMinGhz &&
+    plotTrace?.detected &&
+    plotTrace.xDipNorm !== undefined
+  ) {
+    const span = ocr.axisMaxGhz - ocr.axisMinGhz;
+    const fEst = Number((ocr.axisMinGhz + plotTrace.xDipNorm * span).toFixed(3));
+    if (fEst >= 0.1 && fEst <= 45) {
+      let s11Est = ocr.detectedS11Db;
+      let bwEst = ocr.detectedBandwidthGhz;
+      if (ocr.axisMinDb !== undefined && ocr.axisMaxDb !== undefined && ocr.axisMaxDb > ocr.axisMinDb) {
+        const ySpanDb = ocr.axisMaxDb - ocr.axisMinDb;
+        if (s11Est === undefined && plotTrace.yDipNorm !== undefined) {
+          const calcS11 = Number((ocr.axisMaxDb - plotTrace.yDipNorm * ySpanDb).toFixed(2));
+          if (calcS11 <= -3 && calcS11 >= -60) s11Est = calcS11;
+        }
+        // Estimate -10 dB crossing width around the deepest dip when curve points are available
+        if (bwEst === undefined && plotTrace.curvePoints && plotTrace.curvePoints.length >= 10 && ocr.axisMinDb < -10) {
+          const y10Norm = (ocr.axisMaxDb - -10) / ySpanDb;
+          const dipIdx = plotTrace.curvePoints.reduce(
+            (best, pt, idx, arr) => (Math.abs(pt.x - plotTrace.xDipNorm!) < Math.abs(arr[best].x - plotTrace.xDipNorm!) ? idx : best),
+            0,
+          );
+          if (plotTrace.curvePoints[dipIdx].y > y10Norm) {
+            let left = dipIdx;
+            while (left > 0 && plotTrace.curvePoints[left].y >= y10Norm) left--;
+            let right = dipIdx;
+            while (right < plotTrace.curvePoints.length - 1 && plotTrace.curvePoints[right].y >= y10Norm) right++;
+            const bwNorm = plotTrace.curvePoints[right].x - plotTrace.curvePoints[left].x;
+            const calcBw = Number((bwNorm * span).toFixed(4));
+            if (calcBw >= 0.005 && calcBw < span * 0.95) bwEst = calcBw;
+          }
+        }
+      }
+      return {
+        f0Ghz: fEst,
+        s11Db: s11Est,
+        bandwidthGhz: bwEst,
+        source: "ocr-plot",
+        note: `Digitized S11 plot dip on ${ocr.axisMinGhz}–${ocr.axisMaxGhz} GHz axis: f0 ≈ ${fEst} GHz${s11Est !== undefined ? `, S11 ≈ ${s11Est} dB` : ""}${bwEst !== undefined ? `, BW ≈ ${(bwEst * 1000).toFixed(0)} MHz` : ""}.`,
+      };
+    }
+  }
+  return {
+    s11Db: ocr.detectedS11Db,
+    bandwidthGhz: ocr.detectedBandwidthGhz,
+  };
+}
+
+/**
+ * Prepare an image canvas optimized for OCR: upscale small screenshots,
+ * grayscale contrast stretch, and invert dark CST/HFSS/VNA backgrounds.
+ */
+async function prepareOcrCanvas(file: File): Promise<HTMLCanvasElement | File> {
+  if (typeof document === "undefined") return file;
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const longSide = Math.max(img.width, img.height);
+    const scale = longSide < 900 ? Math.min(2.5, 1300 / Math.max(1, longSide)) : Math.min(1, 1800 / longSide);
+    const w = Math.max(100, Math.round(img.width * scale));
+    const h = Math.max(80, Math.round(img.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return file;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(img, 0, 0, w, h);
+
+    const imgData = ctx.getImageData(0, 0, w, h);
+    const { data } = imgData;
+    const total = w * h;
+    let sumLuma = 0;
+    let minLuma = 255;
+    let maxLuma = 0;
+    for (let i = 0; i < total; i++) {
+      const l = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2];
+      sumLuma += l;
+      if (l < minLuma) minLuma = l;
+      if (l > maxLuma) maxLuma = l;
+    }
+    const isDark = sumLuma / total < 118;
+    const range = Math.max(40, maxLuma - minLuma);
+    for (let i = 0; i < total; i++) {
+      const l = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2];
+      let stretched = ((l - minLuma) / range) * 255;
+      if (isDark) stretched = 255 - stretched;
+      // Gentle S-curve contrast boost for crisp axis labels
+      const c = Math.max(0, Math.min(255, Math.round((stretched - 128) * 1.35 + 128)));
+      data[i * 4] = c;
+      data[i * 4 + 1] = c;
+      data[i * 4 + 2] = c;
+      data[i * 4 + 3] = 255;
+    }
+    ctx.putImageData(imgData, 0, 0);
+    return canvas;
+  } catch {
+    return file;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 /**
@@ -270,7 +451,10 @@ export async function runBrowserOcr(
   onProgress?: (pct: number) => void,
 ): Promise<OcrReading> {
   try {
-    const tesseract = await import("tesseract.js");
+    const [tesseract, source] = await Promise.all([
+      import("tesseract.js"),
+      prepareOcrCanvas(file),
+    ]);
     const worker = await tesseract.createWorker("eng", 1, {
       logger: (m: { status?: string; progress?: number }) => {
         if (m.status === "recognizing text" && typeof m.progress === "number" && onProgress) {
@@ -278,7 +462,7 @@ export async function runBrowserOcr(
         }
       },
     });
-    const res = await worker.recognize(file);
+    const res = await worker.recognize(source);
     await worker.terminate();
     const rawText = String(res?.data?.text || "").trim();
     const parsed = parseRfText(rawText, "image-analysis");
@@ -324,11 +508,15 @@ export async function runBrowserOcr(
       detectedSubstrate: parsed.detectedSubstrate,
       detectedEr: parsed.detectedEr,
       detectedThicknessMm: parsed.detectedThicknessMm,
+      detectedFeed: parsed.detectedFeed,
+      detectedPolarization: parsed.detectedPolarization,
       detectedPatchW: parsed.detectedPatchW,
       detectedPatchL: parsed.detectedPatchL,
       detectedS11Db: parsed.detectedS11Db ?? markers.markerS11Db,
+      detectedS12Db: parsed.detectedS12Db,
       detectedVswr: parsed.detectedVswr,
       detectedGainDbi: parsed.detectedGainDbi,
+      detectedDirectivityDbi: parsed.detectedDirectivityDbi,
       detectedBandwidthGhz: parsed.detectedBandwidthGhz,
       detectedEfficiencyPct: parsed.detectedEfficiencyPct,
       detectedBeamwidthDeg: parsed.detectedBeamwidthDeg,

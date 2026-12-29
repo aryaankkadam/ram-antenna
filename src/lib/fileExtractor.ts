@@ -47,6 +47,7 @@ export interface ExtractedInfo {
   detectedGainDbi?: number;
   detectedDirectivityDbi?: number;
   detectedS11Db?: number;
+  detectedS12Db?: number;
   detectedVswr?: number;
   detectedBandwidthGhz?: number;
   detectedEfficiencyPct?: number;
@@ -69,7 +70,15 @@ export function parseRfText(
   provenance: FieldProvenance,
 ): Omit<ExtractedInfo, "fileKind" | "fileKindLabel" | "summary" | "confidence" | "warnings"> {
   const fields: ExtractedField[] = [];
-  const lower = text.toLowerCase();
+  // Normalize common OCR quirks (Unicode minus, GHz/MHz lookalikes, dB lookalikes)
+  const norm = text
+    .replace(/[−–—]/g, "-")
+    .replace(/\bGH[2Z]\b/gi, "GHz")
+    .replace(/\bMH[2Z]\b/gi, "MHz")
+    .replace(/\bdB[i1l|!]\b/gi, "dBi")
+    .replace(/\bd[8B]\b/g, "dB")
+    .replace(/[€£]/g, "ε");
+  const lower = norm.toLowerCase();
   const out: Omit<ExtractedInfo, "fileKind" | "fileKindLabel" | "summary" | "confidence" | "warnings"> = {
     fields,
   };
@@ -88,7 +97,7 @@ export function parseRfText(
     [/microstrip\s+patch|rectangular\s+patch|\bpatch\b/i, "Patch"],
   ];
   for (const [re, id] of topoPatterns) {
-    if (re.test(text)) {
+    if (re.test(norm)) {
       out.detectedTopology = id;
       const name = ANTENNAS.find((a) => a.id === id)?.name || id;
       fields.push({ key: "antennaType", label: "Antenna Type", value: name, provenance });
@@ -96,26 +105,50 @@ export function parseRfText(
     }
   }
 
-  // Frequency (GHz / MHz)
-  const freqMatches = [
-    ...text.matchAll(
-      /(?:reson(?:ant|ance)?|operat(?:ing|ion)|center|design|f0|freq(?:uency)?)\s*[:=≈]?\s*(\d{1,2}(?:\.\d{1,3})?)\s*(ghz|mhz)/gi,
+  // Frequency (GHz / MHz) — prefer explicit resonant/center/marker labels over BW values
+  const freqLabeled = [
+    ...norm.matchAll(
+      /(?:reson(?:ant|ance)?|operat(?:ing|ion)|center|design|target|f\s*[_-]?\s*(?:0|o|r|res|c)|freq(?:uency)?|mkr\s*\d*|marker\s*\d*|m\d)\s*[:=≈@\s]{0,6}(\d{1,3}(?:\.\d{1,4})?)\s*(ghz|mhz)/gi,
     ),
   ];
-  const fallbackFreq = freqMatches[0] || text.match(/\b(\d{1,3}(?:\.\d{1,3})?)\s*(ghz|mhz)\b/i);
-  if (fallbackFreq) {
-    const val = Number(fallbackFreq[1]) * (fallbackFreq[2].toLowerCase() === "ghz" ? 1 : 0.001);
-    if (Number.isFinite(val) && val >= 0.05 && val <= 90) {
-      out.detectedFreqGhz = Number(val.toFixed(4));
-      fields.push({
-        key: "frequencyGhz",
-        label: "Frequency",
-        value: `${out.detectedFreqGhz} GHz`,
-        numeric: out.detectedFreqGhz,
-        unit: "GHz",
-        provenance,
-      });
+  const parseFreqCandidate = (numStr: string, unit: string) => {
+    const val = Number(numStr) * (unit.toLowerCase() === "ghz" ? 1 : 0.001);
+    return Number.isFinite(val) && val >= 0.05 && val <= 90 ? Number(val.toFixed(4)) : null;
+  };
+  let chosenFreq: number | null = null;
+  for (const m of freqLabeled) {
+    const prefix = norm.slice(Math.max(0, (m.index ?? 0) - 12), m.index ?? 0);
+    if (/\b(?:bw|bandwidth|span|step|delta)\b/i.test(prefix)) continue;
+    const cand = parseFreqCandidate(m[1], m[2]);
+    if (cand !== null) {
+      chosenFreq = cand;
+      break;
     }
+  }
+  if (chosenFreq === null) {
+    const allUnits = [...norm.matchAll(/\b(\d{1,4}(?:\.\d{1,4})?)\s*(ghz|mhz)\b/gi)];
+    for (const m of allUnits) {
+      const ctx = norm.slice(Math.max(0, (m.index ?? 0) - 16), (m.index ?? 0) + m[0].length + 4);
+      if (/\b(?:bw|bandwidth|span|step)\b/i.test(ctx)) continue;
+      // Skip tiny MHz bandwidth-like numbers if GHz is mentioned elsewhere
+      const isMhz = m[2].toLowerCase() === "mhz";
+      const val = parseFreqCandidate(m[1], m[2]);
+      if (val !== null && !(isMhz && val < 0.25 && /ghz/i.test(norm))) {
+        chosenFreq = val;
+        break;
+      }
+    }
+  }
+  if (chosenFreq !== null) {
+    out.detectedFreqGhz = chosenFreq;
+    fields.push({
+      key: "frequencyGhz",
+      label: "Frequency",
+      value: `${out.detectedFreqGhz} GHz`,
+      numeric: out.detectedFreqGhz,
+      unit: "GHz",
+      provenance,
+    });
   }
 
   // Substrate
@@ -129,7 +162,7 @@ export function parseRfText(
     [/foam|rohacell|air\s+gap/i, "Air / Foam"],
   ];
   for (const [re, name] of subPatterns) {
-    if (re.test(text)) {
+    if (re.test(norm)) {
       out.detectedSubstrate = name;
       const mat = MATERIALS.find((m) => m.name === name);
       if (mat) {
@@ -142,7 +175,9 @@ export function parseRfText(
   }
 
   // Dielectric constant er
-  const erMatch = text.match(/(?:εr|er|eps(?:ilon)?_?r?|permittivity|dielectric\s+constant)\s*[:=≈]?\s*(\d{1,2}(?:\.\d{1,3})?)/i);
+  const erMatch = norm.match(
+    /(?:ε\s*_?\s*r|eps(?:ilon)?\s*_?\s*r?|permittivity|dielectric\s+constant|\bdk\b|\be_r\b|\ber\b)\s*[:=≈]?\s*(\d{1,2}(?:\.\d{1,3})?)/i,
+  );
   if (erMatch) {
     const er = Number(erMatch[1]);
     if (er >= 1 && er <= 30) {
@@ -152,7 +187,7 @@ export function parseRfText(
   }
 
   // Substrate thickness h (mm)
-  const hMatch = text.match(/(?:thickness|height|\bh\b)\s*[:=≈]?\s*(\d{1,2}(?:\.\d{1,3})?)\s*mm/i);
+  const hMatch = norm.match(/(?:thickness|height|sub(?:strate)?\s*h|\bh\b|\bt\b)\s*[:=≈]?\s*(\d{1,2}(?:\.\d{1,3})?)\s*mm/i);
   if (hMatch) {
     const h = Number(hMatch[1]);
     if (h >= 0.05 && h <= 15) {
@@ -169,10 +204,11 @@ export function parseRfText(
   }
 
   // S11 (dB)
-  const s11Match = text.match(/s\s*,?\s*1\s*,?\s*1\s*(?:\(db\))?\s*[:=≈<≤]?\s*([−-]\s*\d{1,2}(?:\.\d{1,2})?)\s*db/i)
-    || text.match(/return\s+loss\s*[:=≈]?\s*([−-]?\s*\d{1,2}(?:\.\d{1,2})?)\s*db/i);
+  const s11Match =
+    norm.match(/(?:db\s*\(\s*)?s\s*,?\s*1\s*,?\s*1\s*\)?(?:\s*\(db\))?\s*[:=≈<≤]?\s*(-\s*\d{1,2}(?:\.\d{1,2})?)\s*db/i) ||
+    norm.match(/return\s+loss\s*[:=≈]?\s*(-?\s*\d{1,2}(?:\.\d{1,2})?)\s*db/i);
   if (s11Match) {
-    const raw = Number(s11Match[1].replace("−", "-").replace(/\s+/g, ""));
+    const raw = Number(s11Match[1].replace(/\s+/g, ""));
     const s11 = raw > 0 ? -raw : raw;
     if (s11 <= -1 && s11 >= -65) {
       out.detectedS11Db = s11;
@@ -180,8 +216,21 @@ export function parseRfText(
     }
   }
 
+  // S12 / Isolation (dB)
+  const s12Match =
+    norm.match(/(?:db\s*\(\s*)?s\s*,?\s*(?:1\s*,?\s*2|2\s*,?\s*1)\s*\)?(?:\s*\(db\))?\s*[:=≈<≤]?\s*(-\s*\d{1,2}(?:\.\d{1,2})?)\s*db/i) ||
+    norm.match(/isolation\s*[:=≈>≥]?\s*(-?\s*\d{1,2}(?:\.\d{1,2})?)\s*db/i);
+  if (s12Match) {
+    const raw = Number(s12Match[1].replace(/\s+/g, ""));
+    const s12 = raw > 0 ? -raw : raw;
+    if (s12 <= -1 && s12 >= -80) {
+      out.detectedS12Db = s12;
+      fields.push({ key: "s12Db", label: "S12 / Iso.", value: `${s12} dB`, numeric: s12, unit: "dB", provenance });
+    }
+  }
+
   // VSWR
-  const vswrMatch = text.match(/\bvswr\b\s*[:=≈<≤]?\s*(\d(?:\.\d{1,3})?)/i);
+  const vswrMatch = norm.match(/\bvswr\b\s*[:=≈<≤]?\s*(\d(?:\.\d{1,3})?)/i);
   if (vswrMatch) {
     const v = Number(vswrMatch[1]);
     if (v >= 1 && v <= 10) {
@@ -191,7 +240,7 @@ export function parseRfText(
   }
 
   // Gain (dBi)
-  const gainMatch = text.match(/(?:realized\s+)?gain\s*[:=≈]?\s*(\d{1,2}(?:\.\d{1,2})?)\s*dbi/i);
+  const gainMatch = norm.match(/(?:realized\s+|peak\s+)?gain\s*[:=≈]?\s*(\d{1,2}(?:\.\d{1,2})?)\s*dbi/i);
   if (gainMatch) {
     const g = Number(gainMatch[1]);
     if (g >= -5 && g <= 45) {
@@ -201,7 +250,7 @@ export function parseRfText(
   }
 
   // Directivity (dBi)
-  const dirMatch = text.match(/directivity\s*[:=≈]?\s*(\d{1,2}(?:\.\d{1,2})?)\s*dbi/i);
+  const dirMatch = norm.match(/directivity\s*[:=≈]?\s*(\d{1,2}(?:\.\d{1,2})?)\s*dbi/i);
   if (dirMatch) {
     const d = Number(dirMatch[1]);
     if (d >= 0 && d <= 45) {
@@ -218,7 +267,7 @@ export function parseRfText(
   }
 
   // Bandwidth
-  const bwMatch = text.match(/(?:bandwidth|\bbw\b)\s*[:=≈]?\s*(\d{1,4}(?:\.\d{1,3})?)\s*(ghz|mhz|%)/i);
+  const bwMatch = norm.match(/(?:bandwidth|\bbw\b)\s*[:=≈]?\s*(\d{1,4}(?:\.\d{1,3})?)\s*(ghz|mhz|%)/i);
   if (bwMatch) {
     const val = Number(bwMatch[1]);
     const u = bwMatch[2].toLowerCase();
@@ -238,7 +287,7 @@ export function parseRfText(
   }
 
   // Efficiency (%)
-  const effMatch = text.match(/efficiency\s*[:=≈]?\s*(\d{2}(?:\.\d{1,2})?)\s*%/i);
+  const effMatch = norm.match(/efficiency\s*[:=≈]?\s*(\d{2}(?:\.\d{1,2})?)\s*%/i);
   if (effMatch) {
     const e = Number(effMatch[1]);
     if (e >= 10 && e <= 100) {
@@ -255,7 +304,7 @@ export function parseRfText(
   }
 
   // Beamwidth / HPBW
-  const hpbwMatch = text.match(/(?:hpbw|beamwidth|3[- ]?db\s+(?:angular\s+)?width)\s*[:=≈]?\s*(\d{1,3}(?:\.\d{1,2})?)\s*°?/i);
+  const hpbwMatch = norm.match(/(?:hpbw|beamwidth|3[- ]?db\s+(?:angular\s+)?width)\s*[:=≈]?\s*(\d{1,3}(?:\.\d{1,2})?)\s*°?/i);
   if (hpbwMatch) {
     const b = Number(hpbwMatch[1]);
     if (b >= 5 && b <= 180) {
@@ -271,8 +320,8 @@ export function parseRfText(
     }
   }
 
-  // Dimensions W x L
-  const wlMatch = text.match(/(\d{1,3}(?:\.\d{1,2})?)\s*(?:mm)?\s*[×x]\s*(\d{1,3}(?:\.\d{1,2})?)\s*mm/i);
+  // Dimensions W x L (inline pair OR standalone W = .. mm, L = .. mm)
+  const wlMatch = norm.match(/(\d{1,3}(?:\.\d{1,2})?)\s*(?:mm)?\s*[×x]\s*(\d{1,3}(?:\.\d{1,2})?)\s*mm/i);
   if (wlMatch) {
     const a = Number(wlMatch[1]);
     const b = Number(wlMatch[2]);
@@ -280,6 +329,16 @@ export function parseRfText(
       out.detectedPatchW = a;
       out.detectedPatchL = b;
       fields.push({ key: "dims", label: "Dimensions", value: `${a} × ${b} mm`, provenance });
+    }
+  } else {
+    const wMatch = norm.match(/\b(?:w_?p|patch\s*w|width\s*w?|\bw\b)\s*[:=≈]\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:mm)?\b/i);
+    const lMatch = norm.match(/\b(?:l_?p|patch\s*l|length\s*l?|\bl\b)\s*[:=≈]\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:mm)?\b/i);
+    const wVal = wMatch ? Number(wMatch[1]) : NaN;
+    const lVal = lMatch ? Number(lMatch[1]) : NaN;
+    if (Number.isFinite(wVal) && Number.isFinite(lVal) && wVal >= 2 && lVal >= 2 && wVal <= 500 && lVal <= 500) {
+      out.detectedPatchW = wVal;
+      out.detectedPatchL = lVal;
+      fields.push({ key: "dims", label: "Dimensions", value: `${wVal} × ${lVal} mm`, provenance });
     }
   }
 
@@ -454,7 +513,7 @@ async function analyzeImagePixels(file: File): Promise<ImageFeatures | undefined
     } else if (copperRatio > 0.06 && imageKind === "antenna_photo") {
       suggestedTopology = "Patch";
     }
-    if (lightBg / total > 0.6) notes.push("Connect Gemini or GLM Vision to OCR exact numbers directly from the chart/table.");
+    if (lightBg / total > 0.6) notes.push("Auto-scanning OCR & axes directly from this chart/table.");
 
     return {
       width: img.width,
@@ -635,7 +694,7 @@ export async function extractFromFile(file: File): Promise<ExtractedInfo> {
       }
     }
     if (!nameHints.detectedFreqGhz) {
-      warnings.push("No frequency in filename or pixel metadata — using active Studio/ML estimate. Click 'Cloud Vision' (Gemini / GLM) to OCR exact plot labels.");
+      warnings.push("No frequency in filename — auto-scanning image text, axes, and curve dip to extract f0 and parameters.");
     }
     return {
       fileKind: "image",

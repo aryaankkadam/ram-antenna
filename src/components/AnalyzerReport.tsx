@@ -16,6 +16,7 @@ import {
   Radio,
   Ruler,
   ScanText,
+  SlidersHorizontal,
   Sparkles,
   Wand2,
 } from "lucide-react";
@@ -36,7 +37,7 @@ import { buildMatlabFromTouchstone, buildMatlabVerifyScript } from "@/lib/bridge
 import { plotScript } from "@/lib/exports";
 import { fieldCut } from "@/lib/radiation";
 import { fileToDataUrl, type ExtractedInfo } from "@/lib/fileExtractor";
-import { runBrowserOcr, type OcrReading, type PlotTraceReading } from "@/lib/imageReader";
+import { estimateFromPlotAndOcr, runBrowserOcr, type OcrReading, type PlotTraceReading } from "@/lib/imageReader";
 import type { VisionInsight } from "@/lib/models";
 import {
   predictResonantFreqFromGeometry,
@@ -59,6 +60,7 @@ import {
   type Results,
 } from "@/lib/studio";
 import type { TouchstoneResult } from "@/lib/touchstone";
+import type { ExtractedOverrides } from "./Analyzer";
 import { AnalyzerChat } from "./AnalyzerChat";
 import { FieldViewer } from "./FieldViewer";
 import { NetworkPlots, ReferenceFigures } from "./NetworkPlots";
@@ -105,6 +107,9 @@ interface Props {
   sample: boolean;
   extracted?: ExtractedInfo;
   plotTrace?: PlotTraceReading;
+  initialOcr?: OcrReading;
+  initialVision?: VisionInsight;
+  extractedOverrides?: ExtractedOverrides;
   prediction?: SurrogatePrediction;
   multiPort: MultiPortSample[];
   forwardPred?: ForwardFreqPrediction;
@@ -113,7 +118,7 @@ interface Props {
     nextDesign: Design,
     nextSource: FreqSource,
     forwardPred?: ForwardFreqPrediction,
-    s11Override?: number,
+    overridesPatch?: ExtractedOverrides,
   ) => void;
   report: Report;
   onDesign: (d: Design) => void;
@@ -322,6 +327,9 @@ export default function AnalyzerReport({
   sample,
   extracted,
   plotTrace,
+  initialOcr,
+  initialVision,
+  extractedOverrides,
   prediction,
   multiPort,
   forwardPred,
@@ -337,11 +345,12 @@ export default function AnalyzerReport({
   const [loading, setLoading] = useState(false);
   const [ocrBusy, setOcrBusy] = useState(false);
   const [ocrPct, setOcrPct] = useState(0);
-  const [ocrResult, setOcrResult] = useState<OcrReading | null>(null);
+  const [ocrResult, setOcrResult] = useState<OcrReading | null>(initialOcr ?? null);
   const [needsKey, setNeedsKey] = useState(false);
-  const [vision, setVision] = useState<VisionInsight | null>(null);
+  const [vision, setVision] = useState<VisionInsight | null>(initialVision ?? null);
   const [error, setError] = useState("");
   const [section, setSection] = useState<Section>("overview");
+  const [showManualInputs, setShowManualInputs] = useState(false);
 
   const [mode, setMode] = useState<"dims" | "freq">(forwardPred ? "dims" : "freq");
   const [dimW, setDimW] = useState(String(extracted?.detectedPatchW ?? 37.3));
@@ -430,7 +439,7 @@ export default function AnalyzerReport({
       { ...d, antennaType, dielectric: er, thicknessMm: h, frequencyGhz: fp.resonantFreqGhz },
       "forward-nn-dims",
       fp,
-      fp.s11Db,
+      { s11Db: fp.s11Db },
     );
     const label = fp.origin === "analytical-em" ? "Analytical Balanis" : "Real CST+openEMS ML";
     notify(`${label} predicted f0 = ${fp.resonantFreqGhz} GHz (cavity ${fp.cavityFreqGhz} GHz, Δ${fp.deltaPct}%).`);
@@ -453,32 +462,28 @@ export default function AnalyzerReport({
       if (reading.detectedSubstrate) nextDesign.substrate = reading.detectedSubstrate;
       if (reading.detectedEr) nextDesign.dielectric = reading.detectedEr;
       if (reading.detectedThicknessMm) nextDesign.thicknessMm = reading.detectedThicknessMm;
+      if (reading.detectedFeed) nextDesign.feedType = reading.detectedFeed;
+      if (reading.detectedPolarization) nextDesign.polarization = reading.detectedPolarization;
       if (reading.detectedPatchW) setDimW(String(reading.detectedPatchW));
       if (reading.detectedPatchL) setDimL(String(reading.detectedPatchL));
 
-      if (reading.detectedFreqGhz && reading.detectedFreqGhz >= 0.1 && reading.detectedFreqGhz <= 45) {
-        nextDesign.frequencyGhz = reading.detectedFreqGhz;
-        setFreqInput(String(reading.detectedFreqGhz));
-        onUpdateDesign(nextDesign, "ocr-text", undefined, reading.detectedS11Db);
-        notify(`OCR found f0 = ${reading.detectedFreqGhz} GHz!`);
+      const fused = estimateFromPlotAndOcr(plotTrace, reading);
+      const ov: ExtractedOverrides = {
+        s11Db: fused.s11Db ?? reading.detectedS11Db,
+        s12Db: reading.detectedS12Db,
+        bandwidthGhz: fused.bandwidthGhz ?? reading.detectedBandwidthGhz,
+        gainDbi: reading.detectedGainDbi,
+        directivityDbi: reading.detectedDirectivityDbi,
+        efficiencyPct: reading.detectedEfficiencyPct,
+        beamwidthDeg: reading.detectedBeamwidthDeg,
+      };
+
+      if (fused.f0Ghz && fused.source) {
+        nextDesign.frequencyGhz = fused.f0Ghz;
+        setFreqInput(String(fused.f0Ghz));
+        onUpdateDesign(nextDesign, fused.source, undefined, ov);
+        notify(fused.note || `OCR found f0 = ${fused.f0Ghz} GHz!`);
         return;
-      }
-      if (
-        reading.axisMinGhz !== undefined &&
-        reading.axisMaxGhz !== undefined &&
-        plotTrace?.detected &&
-        plotTrace.xDipNorm !== undefined
-      ) {
-        const fEst = Number(
-          (reading.axisMinGhz + plotTrace.xDipNorm * (reading.axisMaxGhz - reading.axisMinGhz)).toFixed(3),
-        );
-        if (fEst >= 0.1 && fEst <= 45) {
-          nextDesign.frequencyGhz = fEst;
-          setFreqInput(String(fEst));
-          onUpdateDesign(nextDesign, "ocr-plot", undefined, reading.detectedS11Db);
-          notify(`Digitized S11 plot dip: f0 ≈ ${fEst} GHz!`);
-          return;
-        }
       }
       if (reading.detectedPatchW && reading.detectedPatchL) {
         const fp = predictResonantFreqFromGeometry({
@@ -491,11 +496,12 @@ export default function AnalyzerReport({
         });
         nextDesign.frequencyGhz = fp.resonantFreqGhz;
         setFreqInput(String(fp.resonantFreqGhz));
-        onUpdateDesign(nextDesign, "forward-nn-dims", fp, reading.detectedS11Db);
+        onUpdateDesign(nextDesign, "forward-nn-dims", fp, ov);
         notify(`OCR found ${reading.detectedPatchW}×${reading.detectedPatchL} mm → f0 = ${fp.resonantFreqGhz} GHz!`);
         return;
       }
-      notify("OCR completed — check text below, or enter W×L / f0 directly.");
+      onUpdateDesign(nextDesign, freqSource, undefined, ov);
+      notify("OCR completed — check detected text below, or open Edit Parameters.");
     } finally {
       setOcrBusy(false);
     }
@@ -558,10 +564,15 @@ export default function AnalyzerReport({
         if (ep.thicknessMm && ep.thicknessMm >= 0.05 && ep.thicknessMm <= 10) nextDesign.thicknessMm = ep.thicknessMm;
         if (ep.patchW) setDimW(String(ep.patchW));
         if (ep.patchL) setDimL(String(ep.patchL));
+        const ov: ExtractedOverrides = {
+          s11Db: ep.s11Db,
+          bandwidthGhz: ep.bandwidthGhz,
+          gainDbi: ep.gainDbi,
+        };
         if (ep.frequencyGhz && ep.frequencyGhz >= 0.1 && ep.frequencyGhz <= 45) {
           nextDesign.frequencyGhz = ep.frequencyGhz;
           setFreqInput(String(ep.frequencyGhz));
-          onUpdateDesign(nextDesign, "vision-ai", undefined, ep.s11Db);
+          onUpdateDesign(nextDesign, "vision-ai", undefined, ov);
           notify(`Cloud Vision read f0 = ${ep.frequencyGhz} GHz!`);
         } else if (ep.patchW && ep.patchL) {
           const fp = predictResonantFreqFromGeometry({
@@ -574,8 +585,10 @@ export default function AnalyzerReport({
           });
           nextDesign.frequencyGhz = fp.resonantFreqGhz;
           setFreqInput(String(fp.resonantFreqGhz));
-          onUpdateDesign(nextDesign, "forward-nn-dims", fp, ep.s11Db);
+          onUpdateDesign(nextDesign, "forward-nn-dims", fp, ov);
           notify(`Cloud Vision read ${ep.patchW}×${ep.patchL} mm → f0 = ${fp.resonantFreqGhz} GHz!`);
+        } else {
+          onUpdateDesign(nextDesign, freqSource, undefined, ov);
         }
       }
     } catch (e) {
@@ -727,11 +740,19 @@ export default function AnalyzerReport({
       ? "Real CST+openEMS ML v4"
       : "Analytical EM (out of patch domain)";
 
+  const isFromFile = (k: keyof ExtractedOverrides) => extractedOverrides?.[k] !== undefined;
+  const freqExtracted = freqSource !== "unverified-default";
+
   return (
     <>
-      <section className="panel block-panel file-summary">
+      <section className="panel block-panel file-summary direct-hero">
         <div className="input-row">
-          <h2>{r.fileName}</h2>
+          <div>
+            <h2>{r.fileName}</h2>
+            <p className="hero-subtitle">
+              {extracted?.summary || `${r.antennaType} at ${ghz(f0)} GHz · ${d.substrate}.`}
+            </p>
+          </div>
           <div className="action-row" style={{ gap: 6, flexWrap: "wrap" }}>
             {extracted && <span className="tag">{extracted.fileKindLabel}</span>}
             <span className={`tag ${fMeta.tone}`}>{sample ? "Sample" : fMeta.label}</span>
@@ -739,22 +760,54 @@ export default function AnalyzerReport({
           </div>
         </div>
 
+        {/* Front-and-center Direct Result: f0 + all key parameters immediately without typing */}
+        <div className="direct-scan-grid">
+          <div className={`direct-f0-box ${freqExtracted ? "ok" : "warn"}`}>
+            <span className="direct-f0-label">Resonant Frequency (f0)</span>
+            <strong className="direct-f0-value mono">
+              {ghz(f0)}
+              <small> GHz</small>
+            </strong>
+            <span className="direct-f0-source">
+              {freqExtracted ? fMeta.label : "Estimated — no freq label visible in image"}
+            </span>
+          </div>
+          <div className="direct-param-chips">
+            {[
+              { k: "S11 (Port 1)", v: `${db(s11)} dB`, from: ts ? "Measured" : isFromFile("s11Db") ? "Image" : undefined },
+              { k: "S12 / Iso.", v: `${db(s12)} dB`, from: ts?.points[0]?.s12 !== undefined ? "Measured" : isFromFile("s12Db") ? "Image" : undefined },
+              { k: "S21 / S22", v: `${db(s21)} / ${db(s22)} dB`, from: undefined },
+              { k: "VSWR", v: `${vswr ? vswr.toFixed(2) : "—"}:1`, from: ts ? "Measured" : undefined },
+              { k: "−10 dB BW", v: `${ts?.partialBand ? "≥ " : ""}${Number((bwGhz * 1000).toFixed(1))} MHz`, from: ts ? "Measured" : isFromFile("bandwidthGhz") ? "Image" : undefined },
+              { k: "Peak Gain", v: `${gain.toFixed(2)} dBi`, from: isFromFile("gainDbi") ? "Image" : undefined },
+              { k: "Directivity", v: `${(rad?.directivityDbi ?? m.directivity).toFixed(2)} dBi`, from: isFromFile("directivityDbi") ? "Image" : undefined },
+              { k: "Efficiency", v: `${(eff * 100).toFixed(1)}%`, from: isFromFile("efficiencyPct") ? "Image" : undefined },
+              { k: "HPBW (E / H)", v: `${rad?.hpbwEDeg ?? m.beamwidth}° / ${rad?.hpbwHDeg ?? m.beamwidth}°`, from: isFromFile("beamwidthDeg") ? "Image" : undefined },
+              { k: "Radiator W × L", v: `${extracted?.detectedPatchW ?? spec.patchW} × ${extracted?.detectedPatchL ?? spec.patchL} mm`, from: extracted?.detectedPatchW && extracted?.detectedPatchL ? "Image" : "Generated" },
+              { k: "Substrate", v: `${d.substrate} (εr ${d.dielectric}, ${d.thicknessMm} mm)`, from: undefined },
+              { k: "Type · Feed · Pol", v: `${r.antennaType} · ${d.feedType} · ${d.polarization}`, from: undefined },
+            ].map((p) => (
+              <div className="direct-chip" key={p.k}>
+                <small>
+                  {p.k}
+                  {p.from && <em className={p.from === "Image" || p.from === "Measured" ? "from-img" : ""}> · {p.from}</em>}
+                </small>
+                <b className="mono">{p.v}</b>
+              </div>
+            ))}
+          </div>
+        </div>
+
         {freqSource === "unverified-default" && !ts && (
           <div className="honest-alert">
             <AlertTriangle size={16} />
             <span>
-              <strong>Resonant frequency was not found inside this file yet</strong> — we are <b>NOT</b> copying
-              Studio/Designer. Run <b>Read Text / Plot (OCR)</b>
-              {preview ? ", Cloud Vision," : ""} or enter physical dimensions (<b>W × L mm</b>) below to compute{" "}
-              <b>f0</b> via the real CST+openEMS trained NN.
+              Auto-scan completed, but no frequency text or X-axis ticks were readable in this image — showing full
+              auto-generated RF parameters &amp; prototype from visual cues. You can retry <b>Cloud Vision OCR</b>
+              {preview ? " / Rescan OCR" : ""} or click <b>Edit parameters</b> only if you want to adjust f0 or W×L.
             </span>
           </div>
         )}
-
-        <p>
-          {extracted?.summary || `${r.antennaType} at ${ghz(f0)} GHz · ${d.substrate}.`} Complete multi-port report
-          (S11, S12, S21, S22, radiation, Q-factors &amp; prototype) — fully independent of Studio &amp; Designer.
-        </p>
 
         {!ts && prediction && (
           <div className="honest-alert" style={{ borderColor: "rgba(80,215,155,0.32)", background: "rgba(80,215,155,0.06)" }}>
@@ -782,18 +835,6 @@ export default function AnalyzerReport({
             <ArrowUpRight />
             Verify in MATLAB
           </button>
-          {preview && (
-            <button className="btn small-btn" onClick={handleBrowserOcr} disabled={ocrBusy}>
-              {ocrBusy ? <Loader2 className="spinning" /> : <ScanText />}
-              {ocrBusy ? `Reading OCR ${ocrPct}%…` : "Read Text / Plot (OCR)"}
-            </button>
-          )}
-          {(preview || isPdf) && (
-            <button className="btn small-btn" onClick={runCloudVision} disabled={loading}>
-              {loading ? <Loader2 className="spinning" /> : <Wand2 />}
-              {isPdf ? "Read PDF (Gemini)" : "Cloud Vision OCR"}
-            </button>
-          )}
           <button className="btn small-btn" onClick={() => setSection("graphs")}>
             <LineChartIcon />
             S11 / S12 Graphs
@@ -802,6 +843,28 @@ export default function AnalyzerReport({
             <DraftingCompass />
             Prototype
           </button>
+          <button className="btn small-btn" onClick={() => setSection("pattern")}>
+            <Radio />
+            Radiation
+          </button>
+          {preview && (
+            <button className="btn small-btn" onClick={handleBrowserOcr} disabled={ocrBusy}>
+              {ocrBusy ? <Loader2 className="spinning" /> : <ScanText />}
+              {ocrBusy ? `Scanning ${ocrPct}%…` : "Rescan OCR"}
+            </button>
+          )}
+          {(preview || isPdf) && (
+            <button className="btn small-btn" onClick={runCloudVision} disabled={loading}>
+              {loading ? <Loader2 className="spinning" /> : <Wand2 />}
+              {isPdf ? "Read PDF (Gemini)" : "Cloud Vision"}
+            </button>
+          )}
+          {!ts && (
+            <button className="btn small-btn" onClick={() => setShowManualInputs((v) => !v)}>
+              <SlidersHorizontal />
+              {showManualInputs ? "Hide Manual Edit" : "Edit Parameters"}
+            </button>
+          )}
           <button className="btn small-btn" onClick={() => setSection("chat")}>
             <Bot />
             Chatbot
@@ -841,9 +904,9 @@ export default function AnalyzerReport({
         {error && <p className="error-message">{error}</p>}
       </section>
 
-      {!ts && (
+      {!ts && showManualInputs && (
         <section className="panel block-panel">
-          <PanelHeading title="Independent File Inputs & Real EM Forward f0 Predictor (CST + openEMS)" icon={Ruler}>
+          <PanelHeading title="Manual Override & Real EM Forward f0 Predictor (CST + openEMS)" icon={Ruler}>
             <Segment
               label="Prediction mode"
               value={mode}
@@ -1045,8 +1108,8 @@ export default function AnalyzerReport({
         <Segment items={tabs} value={section} onChange={setSection} label="Analysis section" />
       </div>
 
-      {/* Expanded KPI Strip including S11, S12, VSWR, BW, Gain, Eff */}
-      {(section === "overview" || section === "graphs") && (
+      {/* Expanded KPI Strip on graphs tab (overview already displays all KPIs in the direct hero card) */}
+      {section === "graphs" && (
         <div className="panel report-stats field-metrics kpi-strip-6">
           {[
             ["Resonant f0", ghz(f0), "GHz"],
