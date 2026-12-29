@@ -1,4 +1,4 @@
-// Ram Antenna Deep AI — full-time, keyless RF reasoning engine.
+// Shri Ram APS Deep AI — full-time, keyless RF reasoning engine.
 // Intent classifier → design/spec recommendation → diagnostics → actionable output.
 import { calculatePatch } from "./antenna";
 
@@ -399,7 +399,7 @@ export function diagnoseWorkspace(snap: WorkspaceSnapshot): Diagnostic[] {
         refKey: f.name,
         kind: "good",
         message:
-          "Touchstone data ready — Ram Antenna parses it into S11/VSWR curves instantly; plotting in real MATLAB available.",
+          "Touchstone data ready — Shri Ram APS parses it into S11/VSWR curves instantly; plotting in real MATLAB available.",
       });
     } else if (n.endsWith(".cst") || n.endsWith(".bas")) {
       d.push({
@@ -486,7 +486,7 @@ const KB: { keys: string[]; a: string }[] = [
   },
   {
     keys: ["github", "repo", "push", "commit", "option a", "option-a"],
-    a: "No account, repository or extra key is needed. Ram Antenna connects straight to MATLAB and CST on your own PC: download the desktop kit from Integrations, run START_HERE on that computer, then use Connect solvers in Studio and enter the pairing code from the terminal. Your .m and .cst files stay on your machine — the bridge runs them locally and returns the real solver figures.",
+    a: "No account, repository or extra key is needed. Shri Ram APS connects straight to MATLAB and CST on your own PC: download the desktop kit from Integrations, run START_HERE on that computer, then use Connect solvers in Studio and enter the pairing code from the terminal. Your .m and .cst files stay on your machine — the bridge runs them locally and returns the real solver figures.",
   },
   {
     keys: ["anaconda", "python environment", "conda"],
@@ -494,7 +494,7 @@ const KB: { keys: string[]; a: string }[] = [
   },
   {
     keys: ["glm", "kimi", "api key", "free ai", "no api", "zero api"],
-    a: "You do NOT need API keys to run the Ram Antenna Core AI — the deep local engine sorts your workspace, answers physics questions and operates the website. GLM-5.3-Flash + Kimi K3 + Gemini (Google AI Studio) are optional cloud boosters: paste Z.ai / Moonshot / Google keys (or one OpenRouter key for GLM+Kimi) in AI Models for larger external LLMs. Ask me 'how to connect gemini' for the Google AI Studio steps.",
+    a: "You do NOT need API keys to run the Shri Ram APS Core AI — the deep local engine sorts your workspace, answers physics questions and operates the website. GLM-5.3-Flash + Kimi K3 + Gemini (Google AI Studio) are optional cloud boosters: paste Z.ai / Moonshot / Google keys (or one OpenRouter key for GLM+Kimi) in AI Models for larger external LLMs. Ask me 'how to connect gemini' for the Google AI Studio steps.",
   },
   {
     keys: ["cross", "dual polar", "4.8 ghz", "4.8g", "reference"],
@@ -505,11 +505,11 @@ const KB: { keys: string[]; a: string }[] = [
     a: "Topology by goal: high gain → Yagi/Horn; ultra-wideband → Spiral/Vivaldi; low-profile wireless → Rectangular Patch; circular polarization → Cross/Circular patch; mmWave → Patch on RO4003C; wearable → Monopole/IFA. I recommend the best type, substrate and feed in one click — ask me e.g. 'design Yagi for high gain at 5.8 GHz'.",
   },  {
     keys: ["gemini", "google ai studio", "ai studio", "google key", "aistudio", "connect google"],
-    a: "Connect Google Gemini (AI Studio) in 4 steps: (1) open aistudio.google.com/app/apikey and create a free API key (starts with AIza…), (2) in Ram Antenna open AI Models → paste it in the 'Google AI Studio · Gemini' field → Save keys, (3) press Test connection on the Gemini card — a live ping must answer GEMINI_OK, (4) in the AI Assistant dock pick the engine 'Gemini · AI Studio'. Default model is gemini-2.5-flash (override with GEMINI_MODEL env). On the hosted site your key stays in this browser's localStorage and calls Google directly; on a local server it is saved as an httpOnly cookie, or use GOOGLE_API_KEY / GEMINI_API_KEY in .env. Only your prompt + current RF parameters are sent — never your solver files or pairing codes. Ram Antenna Core keeps working fully offline with no key at all.",
+    a: "Connect Google Gemini (AI Studio) in 4 steps: (1) open aistudio.google.com/app/apikey and create a free API key (starts with AIza…), (2) in Shri Ram APS open AI Models → paste it in the 'Google AI Studio · Gemini' field → Save keys, (3) press Test connection on the Gemini card — a live ping must answer GEMINI_OK, (4) in the AI Assistant dock pick the engine 'Gemini · AI Studio'. Default model is gemini-2.5-flash (override with GEMINI_MODEL env). On the hosted site your key stays in this browser's localStorage and calls Google directly; on a local server it is saved as an httpOnly cookie, or use GOOGLE_API_KEY / GEMINI_API_KEY in .env. Only your prompt + current RF parameters are sent — never your solver files or pairing codes. Shri Ram APS Core keeps working fully offline with no key at all.",
   },
   {
     keys: ["measuring parameters", "all parameters", "parameters list", "explain parameters", "parameter list"],
-    a: "Ram Antenna measuring parameters, all live from your current design: Resonant frequency (GHz) — where S11 is minimum; Min S11 (dB) — deepest match, −10 dB = 90% power delivered; VSWR (:1) — standing-wave severity, <1.5 excellent; −10 dB bandwidth in GHz, MHz AND % ((f2−f1)/f0×100); Gain (dBi) — directivity minus losses; Directivity (dBi) — pattern concentration only; Efficiency (%) — radiated ÷ accepted power; Realized gain — gain minus mismatch loss; Beamwidth/HPBW (°) — angle between −3 dB points; Front-to-back ratio (dB) — forward lobe vs rear lobe; Patch W / L / Leff / ΔL (mm) — TLM width, length, effective length and fringing extension; εeff — effective permittivity seen by the wave; λ0 free-space wavelength vs λG guided wavelength; Smith Γ (rho) — reflection coefficient magnitude/phase at the feed. Analyzer shows the same set measured from your Touchstone/CSV sweep.",
+    a: "Shri Ram APS measuring parameters, all live from your current design: Resonant frequency (GHz) — where S11 is minimum; Min S11 (dB) — deepest match, −10 dB = 90% power delivered; VSWR (:1) — standing-wave severity, <1.5 excellent; −10 dB bandwidth in GHz, MHz AND % ((f2−f1)/f0×100); Gain (dBi) — directivity minus losses; Directivity (dBi) — pattern concentration only; Efficiency (%) — radiated ÷ accepted power; Realized gain — gain minus mismatch loss; Beamwidth/HPBW (°) — angle between −3 dB points; Front-to-back ratio (dB) — forward lobe vs rear lobe; Patch W / L / Leff / ΔL (mm) — TLM width, length, effective length and fringing extension; εeff — effective permittivity seen by the wave; λ0 free-space wavelength vs λG guided wavelength; Smith Γ (rho) — reflection coefficient magnitude/phase at the feed. Analyzer shows the same set measured from your Touchstone/CSV sweep.",
   },
   {
     keys: ["leff", "effective length", "lambda0", "lambda g", "guided wavelength", "free space wavelength", "fringing"],
@@ -620,7 +620,7 @@ export function organizeWorkspace(snap: WorkspaceSnapshot): OrganizeResult {
       refKey: `file:${f.name}`,
       category: c.category,
       title: humanize(f.name),
-      summary: `${f.name}${sizeKb} — auto-sorted by Ram Antenna Core. ${c.category === "Touchstone Measurements" ? "Real S11/VSWR can be plotted instantly and sent to MATLAB." : c.category === "CST Studio Projects" ? "Run in real CST Studio via the bridge." : c.category === "MATLAB Scripts" ? "Load into the MATLAB runner and execute on your PC." : "Ready for AI analysis and reporting."}`,
+      summary: `${f.name}${sizeKb} — auto-sorted by Shri Ram APS Core. ${c.category === "Touchstone Measurements" ? "Real S11/VSWR can be plotted instantly and sent to MATLAB." : c.category === "CST Studio Projects" ? "Run in real CST Studio via the bridge." : c.category === "MATLAB Scripts" ? "Load into the MATLAB runner and execute on your PC." : "Ready for AI analysis and reporting."}`,
       tags: c.tags,
       source: "Import",
       priority: c.priority,
@@ -776,7 +776,7 @@ export function runAiCore(messageRaw: string, ctx: WorkspaceSnapshot = {}): AiCo
       const diag = diagnoseWorkspace(ctx);
       const alerts = diag.filter((d) => d.kind !== "good").length;
       return {
-        reply: `On it — I'm your full-time Ram Antenna Core AI (always on, zero API keys). ${org.summary}\n\n${diag.length ? `Diagnostics: ${alerts} item(s) need attention, ${diag.length - alerts} ready to run. Recommended next: ${diag[0]?.message || ""}` : "No pending issues — workspace is healthy."}\n\nOpen the AI Organizer board to see every board — it auto-sorts new uploads/syncs for you.`,
+        reply: `On it — I'm your full-time Shri Ram APS Core AI (always on, zero API keys). ${org.summary}\n\n${diag.length ? `Diagnostics: ${alerts} item(s) need attention, ${diag.length - alerts} ready to run. Recommended next: ${diag[0]?.message || ""}` : "No pending issues — workspace is healthy."}\n\nOpen the AI Organizer board to see every board — it auto-sorts new uploads/syncs for you.`,
         actions,
         chips,
         remember,
@@ -819,7 +819,7 @@ export function runAiCore(messageRaw: string, ctx: WorkspaceSnapshot = {}): AiCo
       actions.push({ type: "download-kit", label: "Download desktop kit" });
       return {
         reply:
-          "Ram Antenna connects directly to the MATLAB and CST already installed on your PC. Download the desktop kit from Integrations, run START_HERE on that computer, then open Connect solvers in Studio and enter the pairing code from the terminal. Nothing runs in the cloud — your scripts and solver stay on your machine.",
+          "Shri Ram APS connects directly to the MATLAB and CST already installed on your PC. Download the desktop kit from Integrations, run START_HERE on that computer, then open Connect solvers in Studio and enter the pairing code from the terminal. Nothing runs in the cloud — your scripts and solver stay on your machine.",
         actions,
         chips,
         remember,
@@ -867,7 +867,7 @@ export function runAiCore(messageRaw: string, ctx: WorkspaceSnapshot = {}): AiCo
       actions.push({ type: "open-organizer", label: "Open AI Organizer", tab: "organizer" });
       return {
         reply:
-          "I'm Ram Antenna Core — the full-time built-in AI engine. I: (1) classify, recommend and diagnose antenna types & substrates, (2) sort uploads/projects into the Organizer, (3) operate the website with one-click actions, (4) remember what you use (frequency, type), (5) guide real MATLAB + CST through the desktop bridge, (6) explain every measuring parameter (gain, S11, VSWR, bandwidth, εeff, λG…) and how to connect Gemini. No key is needed for Core. GPT-6.3 Astra Max, GLM, Kimi and Gemini (Google AI Studio) are optional cloud connections.",
+          "I'm Shri Ram APS Core — the full-time built-in AI engine. I: (1) classify, recommend and diagnose antenna types & substrates, (2) sort uploads/projects into the Organizer, (3) operate the website with one-click actions, (4) remember what you use (frequency, type), (5) guide real MATLAB + CST through the desktop bridge, (6) explain every measuring parameter (gain, S11, VSWR, bandwidth, εeff, λG…) and how to connect Gemini. No key is needed for Core. GPT-6.3 Astra Max, GLM, Kimi and Gemini (Google AI Studio) are optional cloud connections.",
         actions,
         chips,
         remember,
@@ -883,7 +883,7 @@ export function runAiCore(messageRaw: string, ctx: WorkspaceSnapshot = {}): AiCo
       }
       actions.push({ type: "sort-now", label: "Sort my workspace" });
       return {
-        reply: `I'm your full-time Ram Antenna Core AI — always on, zero keys. I can sort your antenna files/projects, explain S11/gain/patterns and every measuring parameter, recommend topology/substrate/feed per goal, guide MATLAB + CST on your own PC, and connect Google Gemini when you want a cloud brain. Try: “design Yagi for high gain at 5.8 GHz”, “explain all measuring parameters”, or “how to connect gemini”.`,
+        reply: `I'm your full-time Shri Ram APS Core AI — always on, zero keys. I can sort your antenna files/projects, explain S11/gain/patterns and every measuring parameter, recommend topology/substrate/feed per goal, guide MATLAB + CST on your own PC, and connect Google Gemini when you want a cloud brain. Try: “design Yagi for high gain at 5.8 GHz”, “explain all measuring parameters”, or “how to connect gemini”.`,
         actions,
         chips,
         remember,

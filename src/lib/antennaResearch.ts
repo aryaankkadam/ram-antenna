@@ -177,6 +177,44 @@ export interface VisualRecognitionResult {
   confidence: number;
   reasons: string[];
   profile: AntennaProfile;
+  recommendedFreqGhz: number;
+  recommendedBandLabel: string;
+}
+
+function pickRecommendedBand(
+  topology: string,
+  features?: ImageFeatures,
+): { freqGhz: number; label: string } {
+  const isBlueLowEr = (features?.blueSubstrateRatio ?? 0) > 0.1;
+  const isGreenPcb = (features?.greenPcbRatio ?? 0) > 0.08;
+  const highEdge = (features?.edgeDensity ?? 0) > 0.14;
+
+  if (topology === "Patch") {
+    return isBlueLowEr
+      ? { freqGhz: 5.8, label: "5.80 GHz · Low-εr PTFE / ISM" }
+      : { freqGhz: 2.45, label: "2.45 GHz · Wi-Fi / ISM" };
+  }
+  if (topology === "Array") {
+    if (isBlueLowEr && highEdge) return { freqGhz: 28.0, label: "28.0 GHz · 5G mmWave" };
+    return isBlueLowEr
+      ? { freqGhz: 5.8, label: "5.80 GHz · FWA Link" }
+      : { freqGhz: 4.8, label: "4.80 GHz · C-Band" };
+  }
+  if (topology === "Yagi") {
+    return isGreenPcb
+      ? { freqGhz: 2.45, label: "2.45 GHz · Printed PCB Yagi" }
+      : { freqGhz: 0.915, label: "0.915 GHz · LoRa / UHF" };
+  }
+  if (topology === "Vivaldi") return { freqGhz: 6.85, label: "6.85 GHz · UWB Center" };
+  if (topology === "Horn") return { freqGhz: 10.0, label: "10.0 GHz · X-Band WR-90" };
+  if (topology === "Spiral") {
+    return isGreenPcb
+      ? { freqGhz: 2.45, label: "2.45 GHz · S-Band" }
+      : { freqGhz: 1.575, label: "1.575 GHz · GPS L1" };
+  }
+  if (topology === "Loop") return { freqGhz: 0.915, label: "0.915 GHz · RFID / Sub-GHz" };
+  const profile = ANTENNA_RESEARCH_DB[topology] ?? ANTENNA_RESEARCH_DB.Patch;
+  return profile.typicalBands[0] ?? { freqGhz: 2.45, label: "2.45 GHz" };
 }
 
 export function recognizeAntennaFromVisuals(
@@ -186,15 +224,22 @@ export function recognizeAntennaFromVisuals(
 ): VisualRecognitionResult {
   const fn = fileName.toLowerCase();
   const reasons: string[] = [];
+  const finish = (topology: string, confidence: number): VisualRecognitionResult => {
+    const profile = ANTENNA_RESEARCH_DB[topology] ?? ANTENNA_RESEARCH_DB.Patch;
+    const band = pickRecommendedBand(topology, features);
+    return {
+      topology,
+      confidence,
+      reasons,
+      profile,
+      recommendedFreqGhz: band.freqGhz,
+      recommendedBandLabel: band.label,
+    };
+  };
 
   if (explicitTopology && ANTENNA_RESEARCH_DB[explicitTopology]) {
     reasons.push(`Matched explicit topology keyword in file/OCR (${explicitTopology}).`);
-    return {
-      topology: explicitTopology,
-      confidence: 0.94,
-      reasons,
-      profile: ANTENNA_RESEARCH_DB[explicitTopology],
-    };
+    return finish(explicitTopology, 0.94);
   }
 
   // Filename cues
@@ -212,12 +257,7 @@ export function recognizeAntennaFromVisuals(
   for (const [re, topo, msg] of fnMap) {
     if (re.test(fn)) {
       reasons.push(msg);
-      return {
-        topology: topo,
-        confidence: 0.88,
-        reasons,
-        profile: ANTENNA_RESEARCH_DB[topo],
-      };
+      return finish(topo, 0.88);
     }
   }
 
@@ -227,12 +267,7 @@ export function recognizeAntennaFromVisuals(
 
     if (aspectRatio >= 1.75 && copperRatio < 0.08) {
       reasons.push(`Elongated ${aspectRatio}:1 aspect ratio with sparse metallic profile → Yagi-Uda / Dipole.`);
-      return {
-        topology: aspectRatio >= 2.0 ? "Yagi" : "Dipole",
-        confidence: 0.72,
-        reasons,
-        profile: ANTENNA_RESEARCH_DB[aspectRatio >= 2.0 ? "Yagi" : "Dipole"],
-      };
+      return finish(aspectRatio >= 2.0 ? "Yagi" : "Dipole", 0.72);
     }
 
     if (symmetryX > 0.86 && symmetryY > 0.86 && edgeDensity > 0.08 && copperRatio > 0.05) {
@@ -240,12 +275,7 @@ export function recognizeAntennaFromVisuals(
       reasons.push(
         `High dual-axis symmetry (${(symmetryX * 100).toFixed(0)}% X, ${(symmetryY * 100).toFixed(0)}% Y) with ${(copperRatio * 100).toFixed(1)}% copper area → ${topo}.`,
       );
-      return {
-        topology: topo,
-        confidence: 0.76,
-        reasons,
-        profile: ANTENNA_RESEARCH_DB[topo],
-      };
+      return finish(topo, 0.76);
     }
 
     if (symmetryX > 0.8 && symmetryY < 0.75 && copperRatio > 0.06) {
@@ -253,42 +283,22 @@ export function recognizeAntennaFromVisuals(
         `Strong horizontal symmetry (${(symmetryX * 100).toFixed(0)}%) with directional longitudinal asymmetry (${(symmetryY * 100).toFixed(0)}%) → Vivaldi / Monopole.`,
       );
       const topo = edgeDensity > 0.07 ? "Vivaldi" : "Monopole";
-      return {
-        topology: topo,
-        confidence: 0.68,
-        reasons,
-        profile: ANTENNA_RESEARCH_DB[topo],
-      };
+      return finish(topo, 0.68);
     }
 
     if (copperRatio > 0.04 || greenPcbRatio > 0.08) {
       reasons.push(
         `Planar PCB cues detected (${(copperRatio * 100).toFixed(1)}% copper, ${(greenPcbRatio * 100).toFixed(1)}% green mask) → Microstrip Patch.`,
       );
-      return {
-        topology: "Patch",
-        confidence: 0.74,
-        reasons,
-        profile: ANTENNA_RESEARCH_DB.Patch,
-      };
+      return finish("Patch", 0.74);
     }
 
     if (imageKind === "cad_viewport") {
-      reasons.push("3D EM solver viewport detected; defaulting to Microstrip Patch reference.");
-      return {
-        topology: "Patch",
-        confidence: 0.58,
-        reasons,
-        profile: ANTENNA_RESEARCH_DB.Patch,
-      };
+      reasons.push("3D EM solver viewport detected; matched Microstrip Patch reference.");
+      return finish("Patch", 0.58);
     }
   }
 
   reasons.push("Standard planar Microstrip Patch reference profile.");
-  return {
-    topology: "Patch",
-    confidence: 0.5,
-    reasons,
-    profile: ANTENNA_RESEARCH_DB.Patch,
-  };
+  return finish("Patch", 0.5);
 }

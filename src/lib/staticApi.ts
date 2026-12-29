@@ -138,10 +138,10 @@ async function modelsHandle(body: AnyObj, headers: Headers): Promise<Response> {
       which === "glm" ? { glmKey: key } : which === "kimi" ? { kimiKey: key } : { googleKey: key };
     const r =
       which === "glm"
-        ? await callGLM(vkeys, "Reply with exactly: GLM online.", "You are GLM-5.3 Flash inside Ram Antenna.", 25000)
+        ? await callGLM(vkeys, "Reply with exactly: GLM online.", "You are GLM-5.3 Flash inside Shri Ram APS.", 25000)
         : which === "kimi"
-          ? await callKimi(vkeys, "Reply with exactly: Kimi online.", "You are Kimi K3 inside Ram Antenna.", undefined, 40000)
-          : await callGemini(vkeys, "Reply with exactly: GEMINI_OK", "You are Gemini inside Ram Antenna.", 25000);
+          ? await callKimi(vkeys, "Reply with exactly: Kimi online.", "You are Kimi K3 inside Shri Ram APS.", undefined, 40000)
+          : await callGemini(vkeys, "Reply with exactly: GEMINI_OK", "You are Gemini inside Shri Ram APS.", 25000);
     return json({
       ok: r.ok,
       live: r.ok,
@@ -254,7 +254,7 @@ async function modelsVisionHandle(body: AnyObj): Promise<Response> {
   };
   if ((!glmKey && !googleKey) || !imageDataUrl) return json(empty);
 
-  const visionSys = `You are a multimodal RF/antenna vision & OCR specialist at Ram Antenna Studio. Analyze antenna photos, CAD renders, CST/HFSS plots, PDF pages and spec screenshots accurately. Read every chart/table value visible. Return JSON with keys: antennaType (string), summary (string, 1-2 sentences), features (array of 4 short strings), feeding (string), substrate (string), frequencyGhz (number or null), gainDbi (number or null), s11Db (negative number or null), bandwidthGhz (number or null), er (number or null), thicknessMm (number or null), patchW (number or null), patchL (number or null), suggestions (array of 3 concise tips under 16 words). Use null when unknown.`;
+  const visionSys = `You are a multimodal RF/antenna vision & OCR specialist at Shri Ram APS Studio. Analyze antenna photos, CAD renders, CST/HFSS plots, PDF pages and spec screenshots accurately. Read every chart/table value visible. Return JSON with keys: antennaType (string), summary (string, 1-2 sentences), features (array of 4 short strings), feeding (string), substrate (string), frequencyGhz (number or null), gainDbi (number or null), s11Db (negative number or null), bandwidthGhz (number or null), er (number or null), thicknessMm (number or null), patchW (number or null), patchL (number or null), suggestions (array of 3 concise tips under 16 words). Use null when unknown.`;
   const visionPrompt = `Inspect this antenna ${isPdf ? "PDF document" : "image"} (file: ${fileName}). Identify the antenna type, physical geometry, ports/feed, substrate cues, and any readable frequency/S11/gain/bandwidth/dimension numbers from plots or tables. Respond in JSON.`;
 
   let antennaTypeDetected = "Not identified";
@@ -370,7 +370,7 @@ async function modelsVisionHandle(body: AnyObj): Promise<Response> {
   let kimiMs = 0;
   let kimiTokens: number | null = null;
   if (kimiKey) {
-    const kimiSys = `You are Kimi K3, senior antenna/RF engineer at Ram Antenna Studio. Given visual extraction and geometry numbers, give a sharp expert engineering assessment (max 120 words) and 3 concise, specific improvement actions.`;
+    const kimiSys = `You are Kimi K3, senior antenna/RF engineer at Shri Ram APS Studio. Given visual extraction and geometry numbers, give a sharp expert engineering assessment (max 120 words) and 3 concise, specific improvement actions.`;
     const kPrompt = `Visual finding: ${antennaTypeDetected} — ${appearanceSummary}\nPorts/feed: ${portsAndFeed}. Substrate: ${substrateGuess}.\nPreview assumptions: f0 = ${extractedParams.frequencyGhz ?? detectedFreq} GHz, patch = ${extractedParams.patchL ?? patchL} × ${extractedParams.patchW ?? patchW} mm.\nGive: (1) A 2–3 sentence engineering review of expected directivity, polarization purity and bandwidth, and (2) exactly 3 bullet-pointed improvement suggestions (each under 16 words, starting with "- ").`;
     try {
       const k = await callKimi({ kimiKey }, kPrompt, kimiSys);
@@ -423,7 +423,7 @@ function aiCoreHandle(method: string, body: AnyObj): Response {
   if (method === "GET") {
     return json({
       ok: true,
-      engine: "Ram Antenna Core AI (built-in, keyless, always-on)",
+      engine: "Shri Ram APS Core AI (built-in, keyless, always-on)",
       memory: aiSession.memory,
       autoSort: aiSession.memory.autoSort !== false,
       items: [],
@@ -467,7 +467,7 @@ function aiCoreHandle(method: string, body: AnyObj): Response {
 function cacheClearHandle(headers: Headers): Response {
   const requestType = headers.get("x-novaa-cache");
   if (requestType !== "reset" && requestType !== "upgrade") {
-    return json({ error: "Start the cache reset from Ram Antenna." }, 403);
+    return json({ error: "Start the cache reset from Shri Ram APS." }, 403);
   }
   return new Response(JSON.stringify({ ok: true, revalidated: requestType === "reset" }), {
     headers: {
@@ -497,15 +497,15 @@ function astraHandle(method: string, body: AnyObj): Response {
     return json({
       ok: false,
       accessible: false,
-      error: "Astra cloud access needs a server deployment with an API key. The built-in Ram Antenna Core AI works right here without any key.",
+      error: "Astra cloud access needs a server deployment with an API key. The built-in Shri Ram APS Core AI works right here without any key.",
     });
   }
-  return json({ ok: false, error: "Astra cloud is unavailable on the static site. Use the built-in Ram Antenna Core AI." });
+  return json({ ok: false, error: "Astra cloud is unavailable on the static site. Use the built-in Shri Ram APS Core AI." });
 }
 
 // ---------- Google AI Studio (Gemini) ----------
 const GEMINI_SYS =
-  "You are a senior RF/antenna engineer embedded in Ram Antenna. Give concrete, quantitative engineering answers with numbers in dB, dBi, GHz, mm and percentages. Be concise, structured with short bullet points or numbered steps, and never invent citations.";
+  "You are a senior RF/antenna engineer embedded in Shri Ram APS. Give concrete, quantitative engineering answers with numbers in dB, dBi, GHz, mm and percentages. Be concise, structured with short bullet points or numbered steps, and never invent citations.";
 
 function geminiCtxLine(context: unknown): string {
   const c = (context && typeof context === "object" ? context : {}) as Record<string, unknown>;

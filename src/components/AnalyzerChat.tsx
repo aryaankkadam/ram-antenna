@@ -28,7 +28,7 @@ interface ChatMsg {
 }
 
 const ENGINE_LABELS: Record<Engine, string> = {
-  core: "Ram Antenna Core (CST+openEMS ML v4)",
+  core: "Shri Ram APS Core (CST+openEMS ML v4)",
   gemini: "Gemini · AI Studio",
   club: "GLM + Kimi",
   glm: "GLM-5.3-Flash",

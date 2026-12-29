@@ -123,10 +123,10 @@ export function WorkspaceBar({
             style={{ background: activeFolder.color }}
             onClick={() => (onToggleIndex ? onToggleIndex() : navigate("studio"))}
             title={indexOpen ? "Back to active sheet" : "Open folder index"}
-            aria-label="Ram Antenna folder index"
+            aria-label="Shri Ram APS folder index"
           >
             <Image priority unoptimized alt="" src="ram.svg" width={22} height={22} />
-            <span className="wordmark-name">RAM ANTENNA</span>
+            <span className="wordmark-name">SHRI RAM APS</span>
             <span className="anish-index-chip">{indexOpen ? "CLOSE" : "INDEX"}</span>
           </button>
           <nav className="nav-links anish-tabs" aria-label="Main navigation">
@@ -178,7 +178,7 @@ export function WorkspaceBar({
             >
               <div className="profile-label">
                 <b>{name || "My workspace"}</b>
-                <div>Ram Antenna Studio</div>
+                <div>Shri Ram APS Studio</div>
               </div>
               <hr />
               <button

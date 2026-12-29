@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
 const GEMINI_SYS =
-  "You are a senior RF/antenna engineer embedded in Ram Antenna. Give concrete, quantitative engineering answers with numbers in dB, dBi, GHz, mm and percentages. Be concise, structured with short bullet points or numbered steps, and never invent citations.";
+  "You are a senior RF/antenna engineer embedded in Shri Ram APS. Give concrete, quantitative engineering answers with numbers in dB, dBi, GHz, mm and percentages. Be concise, structured with short bullet points or numbered steps, and never invent citations.";
 
 function num(v: unknown, dflt: number) {
   const n = Number(v);

@@ -165,10 +165,10 @@ export function ReferenceFigures({ result, measured }: PlotProps) {
       values: data.map((p: Sample) => p[k] ?? 0),
     }))
     .filter((row) => row.plotted);
-  const label = result ? "Analytical preview · Ram Antenna" : "Imported network data · Ram Antenna";
+  const label = result ? "Analytical preview · Shri Ram APS" : "Imported network data · Shri Ram APS";
   return (
     <div className="report-stack">
-      <MatlabWindow title="S-Parameters" downloadName="Ram Antenna-S-parameters.png">
+      <MatlabWindow title="S-Parameters" downloadName="Shri Ram APS-S-parameters.png">
         <SParamFigure
           d={{
             freqs,
@@ -207,7 +207,7 @@ export function ReferenceFigures({ result, measured }: PlotProps) {
             <MatlabWindow
               key={plane}
               title={`Directivity · φ = ${plane}°`}
-              downloadName={`Ram Antenna-phi${plane}.png`}
+              downloadName={`Shri Ram APS-phi${plane}.png`}
             >
               <FarfieldFigure
                 d={{

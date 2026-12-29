@@ -166,7 +166,7 @@ export function LoginPage({ onSuccess }: Props) {
           <div className="login-brand">
             <span className="login-brand-mark">r</span>
             <div>
-              <span className="login-brand-name">RAM ANTENNA®</span>
+              <span className="login-brand-name">SHRI RAM APS®</span>
               <span className="login-brand-tag">AP-S · ELECTROMAGNETIC LAB</span>
             </div>
           </div>

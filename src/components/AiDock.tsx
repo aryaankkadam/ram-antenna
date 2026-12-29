@@ -24,7 +24,7 @@ interface Message {
   provider?: string;
 }
 const engines = {
-  core: "Ram Antenna Core",
+  core: "Shri Ram APS Core",
   astra: "GPT-6.3 Astra · Max",
   club: "GLM + Kimi",
   glm: "GLM-5.3-Flash",
@@ -158,7 +158,7 @@ export function AiDock({
         e.preventDefault();
         close();
       }}
-      aria-label="Ram Antenna AI Assistant"
+      aria-label="Shri Ram APS AI Assistant"
       className="ai-drawer"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget && e.clientX < e.currentTarget.getBoundingClientRect().left) close();
@@ -263,7 +263,7 @@ export function AiDock({
                     Setup instructions <ArrowUpRight size={14} />
                   </button>
                   <button type="button" className="link-btn" onClick={() => setEngine("core")}>
-                    Use Ram Antenna Core
+                    Use Shri Ram APS Core
                   </button>
                 </div>
               </>
@@ -285,7 +285,7 @@ export function AiDock({
                     Add Google key <ArrowUpRight size={14} />
                   </button>
                   <button type="button" className="link-btn" onClick={() => setEngine("core")}>
-                    Use Ram Antenna Core
+                    Use Shri Ram APS Core
                   </button>
                 </div>
               </>
@@ -300,8 +300,8 @@ export function AiDock({
         <div className="chat-box">
           <input
             ref={input}
-            aria-label="Ask Ram Antenna"
-            placeholder="Ask Ram Antenna…"
+            aria-label="Ask Shri Ram APS"
+            placeholder="Ask Shri Ram APS…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             maxLength={3500}

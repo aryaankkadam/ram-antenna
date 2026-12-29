@@ -42,7 +42,7 @@ export async function GET() {
     }
     return NextResponse.json({
       ok: true,
-      engine: "Ram Antenna Core AI (built-in, keyless, always-on)",
+      engine: "Shri Ram APS Core AI (built-in, keyless, always-on)",
       memory,
       autoSort: memory.autoSort !== false,
       items,
@@ -53,7 +53,7 @@ export async function GET() {
   } catch {
     return NextResponse.json({
       ok: true,
-      engine: "Ram Antenna Core AI (built-in, keyless, always-on)",
+      engine: "Shri Ram APS Core AI (built-in, keyless, always-on)",
       memory: {},
       autoSort: true,
       items: [],

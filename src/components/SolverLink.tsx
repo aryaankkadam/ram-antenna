@@ -434,7 +434,7 @@ export function LinkContent({
                 />
               </label>
               <p>
-                Default: 127.0.0.1:8765 · Python 3.10 or newer. If you’re in an embedded preview, open Ram Antenna
+                Default: 127.0.0.1:8765 · Python 3.10 or newer. If you’re in an embedded preview, open Shri Ram APS
                 in a new tab.
               </p>
             </details>

@@ -277,7 +277,7 @@ export async function callKimi(params: {
 }
 
 /* ---------------- Text Clubbed Chat ---------------- */
-const RF_SYSTEM_COMMON = `You are part of Ram Antenna Studio, a professional RF engineering studio.
+const RF_SYSTEM_COMMON = `You are part of Shri Ram APS Studio, a professional RF engineering studio.
 Answer clearly and concretely. Use technical accuracy (dBi, dB, VSWR, λg, εr, tanδ, φ cuts, MoM/FIT).
 Keep answers structured with short bullet points or short paragraphs (150–300 words). Do not invent fake exact measurements; give engineering estimates and state assumptions.`;
 
@@ -512,7 +512,7 @@ ${answersBlock}
 
 Combine these answers into ONE coherent, non-repetitive expert answer (200–280 words max). Merge overlapping points, resolve any conflicts using physics (prefer Kimi on deep physics, GLM on geometry, Gemini on fast number-checks), and keep it readable. Return ONLY the merged answer text.`;
     const liveSys =
-      "You are the synthesis engine of Ram Antenna Studio. Merge model answers into one clean answer.";
+      "You are the synthesis engine of Shri Ram APS Studio. Merge model answers into one clean answer.";
     const synthOpts = { prompt: mergePrompt, system: liveSys, maxTokens: 1200 };
     const glmM = models.find((m) => m.model === "glm-5.3-flash");
     const kimiM = models.find((m) => m.model === "kimi-k3");
@@ -580,7 +580,7 @@ export async function runClubbedVision(params: {
 }): Promise<VisionInsight> {
   const { fileName, imageDataUrl, detectedFreq, patchL, patchW } = params;
   const isPdf = imageDataUrl.startsWith("data:application/pdf");
-  const visionSys = `You are a multimodal RF/antenna vision & OCR specialist at Ram Antenna Studio. Analyze antenna photos, CAD renders, CST/HFSS plots, PDF datasheet pages and spec screenshots accurately. If charts/tables/text are visible, READ EVERY NUMBER accurately. Return ONLY JSON with keys: antennaType (string), summary (string, 1-2 sentences describing what is visible), features (array of 4 short strings), feeding (string), substrate (string), frequencyGhz (number or null), gainDbi (number or null), s11Db (negative number or null), bandwidthGhz (number or null), er (number or null), thicknessMm (number or null), patchW (number or null), patchL (number or null), suggestions (array of 3 concise improvement tips under 16 words). Do not invent measurements not present in the file; use null when unknown.`;
+  const visionSys = `You are a multimodal RF/antenna vision & OCR specialist at Shri Ram APS Studio. Analyze antenna photos, CAD renders, CST/HFSS plots, PDF datasheet pages and spec screenshots accurately. If charts/tables/text are visible, READ EVERY NUMBER accurately. Return ONLY JSON with keys: antennaType (string), summary (string, 1-2 sentences describing what is visible), features (array of 4 short strings), feeding (string), substrate (string), frequencyGhz (number or null), gainDbi (number or null), s11Db (negative number or null), bandwidthGhz (number or null), er (number or null), thicknessMm (number or null), patchW (number or null), patchL (number or null), suggestions (array of 3 concise improvement tips under 16 words). Do not invent measurements not present in the file; use null when unknown.`;
   const visionPrompt = `Inspect this antenna ${isPdf ? "PDF document" : "image"} (file: ${fileName}). Extract the antenna topology, visible dimensions, ports/feed, substrate cues, and any readable frequency/S11/gain/bandwidth/VSWR numbers from plots or tables. Respond in JSON.`;
 
   let antennaTypeDetected = "Not identified";
@@ -699,7 +699,7 @@ export async function runClubbedVision(params: {
     };
   }
 
-  const kimiSys = `You are Kimi K3, senior antenna/RF engineer at Ram Antenna Studio. Given visual extraction and geometry numbers, give a sharp expert engineering assessment (max 120 words) and 3 concise, specific improvement actions.`;
+  const kimiSys = `You are Kimi K3, senior antenna/RF engineer at Shri Ram APS Studio. Given visual extraction and geometry numbers, give a sharp expert engineering assessment (max 120 words) and 3 concise, specific improvement actions.`;
 
   let kimiReview = "";
   let kimiSuggestions: string[] = [...geminiSuggestions];

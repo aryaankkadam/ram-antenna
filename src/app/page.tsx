@@ -584,7 +584,7 @@ export default function Home() {
           downloadText(
             `${slug}.json`,
             JSON.stringify(
-              { application: "Ram Antenna", source: "Analytical preview", design: current, result },
+              { application: "Shri Ram APS", source: "Analytical preview", design: current, result },
               null,
               2,
             ),
@@ -680,7 +680,7 @@ export default function Home() {
         <section className="anish-index-stage" aria-label="Workspace Folder Index">
           <div className="anish-masthead">
             <div className="anish-mh-left">
-              <span className="anish-mh-title">RAM ANTENNA</span>
+              <span className="anish-mh-title">SHRI RAM APS</span>
               <span className="anish-mh-sub">RF DESIGN / FULL-WAVE EM / MATLAB</span>
             </div>
             <div className="anish-mh-right">
@@ -724,7 +724,7 @@ export default function Home() {
           <div className="anish-sheet-bar">
             <span>
               <mark className="anish-hl-mark">{FOLDER_TABS.find((f) => f.id === tab)?.num ?? "01"}</mark>{" "}
-              RAM ANTENNA / {tab.toUpperCase()}
+              SHRI RAM APS / {tab.toUpperCase()}
             </span>
             <span>{auth.provider === "google" ? `GOOGLE: ${auth.email}` : auth.name.toUpperCase()} · 2026 . VER . 02</span>
           </div>
@@ -920,7 +920,7 @@ export default function Home() {
         )}
           <footer className="anish-footer">
             <div className="anish-ft-left">
-              <span className="anish-ft-label">RAM ANTENNA LAB</span>
+              <span className="anish-ft-label">SHRI RAM APS LAB</span>
               <button type="button" className="hl" onClick={() => setIndexOpen(true)}>
                 OPEN FOLDER INDEX
               </button>
@@ -932,7 +932,7 @@ export default function Home() {
               </button>
             </div>
             <div className="anish-ft-right">
-              <span>© 2026 RAM ANTENNA · AP-S</span>
+              <span>© 2026 SHRI RAM APS · AP-S</span>
               <button
                 type="button"
                 className="hl"

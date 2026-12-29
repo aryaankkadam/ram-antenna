@@ -7,10 +7,10 @@ import "./globals.css";
 import StaticApiShim from "@/components/StaticApiShim";
 
 export const metadata: Metadata = {
-  title: "RAM ANTENNA — RF Design Studio",
+  title: "SHRI RAM APS — RF Design Studio",
   description:
     "Design antennas, explore radiation patterns, analyze measured S-parameters and connect your MATLAB and CST workspace. Presented by AP-S.",
-  applicationName: "Ram Antenna",
+  applicationName: "Shri Ram APS",
 };
 
 export const viewport: Viewport = {

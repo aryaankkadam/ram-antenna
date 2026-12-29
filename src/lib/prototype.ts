@@ -206,7 +206,7 @@ export function buildPrototypeSpec(design: Design, result: Results): PrototypeSp
 export function generateCstMacro(design: Design, spec: PrototypeSpec): string {
   const fMin = Math.max(0.1, Number((spec.frequencyGhz * 0.7).toFixed(3)));
   const fMax = Number((spec.frequencyGhz * 1.3).toFixed(3));
-  return `' Ram Antenna Studio — Auto-generated CST Microwave Studio VBA Macro
+  return `' Shri Ram APS Studio — Auto-generated CST Microwave Studio VBA Macro
 ' Prototype: ${design.name} (${design.antennaType}) @ ${spec.frequencyGhz} GHz
 ' Substrate: ${spec.substrate} (er=${spec.er}, tanD=${spec.tanDelta}, h=${spec.thicknessMm} mm)
 ' NOTE: Starting geometry template. Run solver & inspect mesh/monitors before fabrication.

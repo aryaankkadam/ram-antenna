@@ -102,7 +102,7 @@ export function downloadText(fileName: string, contents: string, type = "text/pl
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 export function fileSlug(name: string) {
-  return name.replace(/[^a-z0-9.-]+/gi, "_").slice(0, 100) || "Ram Antenna";
+  return name.replace(/[^a-z0-9.-]+/gi, "_").slice(0, 100) || "Shri Ram APS";
 }
 export function ghz(f: number) {
   return f.toFixed(3).replace(/0$/, "");

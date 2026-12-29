@@ -1,4 +1,4 @@
-// Ram Antenna Real Full-Wave EM Neural Network Engine (v4)
+// Shri Ram APS Real Full-Wave EM Neural Network Engine (v4)
 // Trained STRICTLY on real full-wave electromagnetic simulations (0 synthetic rows):
 //   1. CST Microwave Studio inset-fed patch dataset — 1,041 simulations
 //      KientvEPU, Scientific Reports (2026), doi:10.1038/s41598-026-35564-9

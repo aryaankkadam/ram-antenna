@@ -77,6 +77,7 @@ export type FreqSource =
   | "ocr-plot"
   | "vision-ai"
   | "forward-nn-dims"
+  | "visual-research"
   | "filename-hint"
   | "manual-override"
   | "unverified-default";
@@ -136,6 +137,7 @@ const FREQ_SOURCE_META: Record<FreqSource, { label: string; tone: "ok" | "warn" 
   "ocr-plot": { label: "Digitized from S11 plot", tone: "ok" },
   "vision-ai": { label: "Read via Cloud Vision", tone: "ok" },
   "forward-nn-dims": { label: "Forward NN (from W×L)", tone: "ok" },
+  "visual-research": { label: "Recognized Topology · Design Band", tone: "ok" },
   "filename-hint": { label: "From filename", tone: "ok" },
   "manual-override": { label: "Your input (independent)", tone: "ok" },
   "unverified-default": { label: "Not detected in file", tone: "warn" },
@@ -842,13 +844,19 @@ export default function AnalyzerReport({
           </div>
         </div>
 
-        {freqSource === "unverified-default" && !ts && (
+        {(freqSource === "unverified-default" || (freqSource === "visual-research" && plotTrace?.detected)) && !ts && (
           <div className="honest-alert" style={{ flexDirection: "column", alignItems: "flex-start", gap: 10 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <AlertTriangle size={16} />
               <span>
-                <b>Zero fabricated results:</b> This image has no readable <code>f0</code> label, X-axis scale, or{" "}
-                <code>W × L</code> dimensions{ocrResult && !ocrResult.ok ? ` (OCR: ${ocrResult.error})` : ""}.
+                {freqSource === "visual-research"
+                  ? "Showing recognized topology's standard resonant band. Calibrate X-axis Min/Max GHz below to lock onto the exact S11 curve dip:"
+                  : (
+                    <>
+                      <b>Zero fabricated results:</b> This image has no readable <code>f0</code> label, X-axis scale, or{" "}
+                      <code>W × L</code> dimensions{ocrResult && !ocrResult.ok ? ` (OCR: ${ocrResult.error})` : ""}.
+                    </>
+                  )}
               </span>
             </div>
             {plotTrace?.detected && plotTrace.xDipNorm !== undefined && (
@@ -1049,7 +1057,7 @@ export default function AnalyzerReport({
             onClick={() =>
               downloadText(
                 `${fileSlug(file.name)}-report.json`,
-                JSON.stringify({ application: "Ram Antenna", freqSource, report: r, prediction, extracted, plotTrace, forwardPred, prototype: spec, vision }, null, 2),
+                JSON.stringify({ application: "Shri Ram APS", freqSource, report: r, prediction, extracted, plotTrace, forwardPred, prototype: spec, vision }, null, 2),
                 "application/json",
               )
             }

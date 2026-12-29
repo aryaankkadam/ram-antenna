@@ -582,6 +582,18 @@ export function Analyzer({
             freqSource = "forward-nn-dims";
           }
 
+          // 4. If no explicit f0 text/ticks/W×L, apply recognized antenna topology's researched resonant band
+          if (!hasExplicitImageFreq && freqSource === "unverified-default") {
+            const finalRec = recognizeAntennaFromVisuals(
+              extracted.imageFeatures,
+              file.name,
+              fileDesign.antennaType !== "Patch" ? fileDesign.antennaType : extracted.detectedTopology,
+            );
+            fileDesign.antennaType = finalRec.topology;
+            fileDesign.frequencyGhz = finalRec.recommendedFreqGhz;
+            freqSource = "visual-research";
+          }
+
           if (isImg) {
             apply({ scanStage: "Generating S-parameters, radiation & prototype…", scanPct: 100 });
           }

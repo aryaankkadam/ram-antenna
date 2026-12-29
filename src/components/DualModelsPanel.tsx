@@ -156,7 +156,7 @@ export function DualModelsPanel({
     <>
       <PageHeading
         title="AI Models"
-        description="Ram Antenna Core works without API keys. Add optional providers for cloud responses or image review."
+        description="Shri Ram APS Core works without API keys. Add optional providers for cloud responses or image review."
       >
         <button className="btn" onClick={goBack}>
           <ArrowLeft />
@@ -397,13 +397,13 @@ function AstraSettings({ configured, activate }: { configured: boolean; activate
       {explain && (
         <div className="astra-help">
           <p>
-            Configure <code>OPENAI_API_KEY</code> in the server’s environment, then restart Ram Antenna. Your
+            Configure <code>OPENAI_API_KEY</code> in the server’s environment, then restart Shri Ram APS. Your
             OpenAI API project must have access to <code>gpt-6.3-astra</code>. A ChatGPT subscription alone
             does not provide API access. Do not paste credentials in chat.
           </p>
           <p>
             When enabled, requests send the current RF parameters and your question to OpenAI. Solver files
-            and pairing credentials are excluded. Ram Antenna Core works without a key.
+            and pairing credentials are excluded. Shri Ram APS Core works without a key.
           </p>
           <a
             className="link-btn"

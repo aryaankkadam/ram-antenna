@@ -158,7 +158,7 @@ export function AiOrganizer({ data, loading, onSortNow, onToggleAuto, onClearMem
               Auto-sort new items
             </label>
             <p className="form-note">
-              Ram Antenna Core groups uploads, designs and synced files as you work. No model key required.
+              Shri Ram APS Core groups uploads, designs and synced files as you work. No model key required.
             </p>
             {facts.length > 0 && (
               <div className="org-facts">

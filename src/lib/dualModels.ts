@@ -178,14 +178,14 @@ export async function callKimi(k: ModelKeys, user: string, system: string, image
 
 export async function pingBoth(k: ModelKeys, target?: "glm" | "kimi" | "google") {
   const tasks: Promise<SingleModelResult>[] = [];
-  if (!target || target === "glm") tasks.push(callGLM(k, "Reply with exactly: GLM online.", "You are GLM-5.3 Flash inside Ram Antenna.", 25000));
-  if (!target || target === "kimi") tasks.push(callKimi(k, "Reply with exactly: Kimi online.", "You are Kimi K3 inside Ram Antenna.", undefined, 40000));
-  if (!target || target === "google") tasks.push(callGemini(k, "Reply with exactly: GEMINI_OK", "You are Gemini inside Ram Antenna.", 25000));
+  if (!target || target === "glm") tasks.push(callGLM(k, "Reply with exactly: GLM online.", "You are GLM-5.3 Flash inside Shri Ram APS.", 25000));
+  if (!target || target === "kimi") tasks.push(callKimi(k, "Reply with exactly: Kimi online.", "You are Kimi K3 inside Shri Ram APS.", undefined, 40000));
+  if (!target || target === "google") tasks.push(callGemini(k, "Reply with exactly: GEMINI_OK", "You are Gemini inside Shri Ram APS.", 25000));
   const res = await Promise.all(tasks);
   return res;
 }
 
-const ANTENNA_SYS = "You are a senior RF/antenna engineer embedded in Ram Antenna. Give concrete, quantitative engineering answers with numbers in dB, dBi, GHz, mm and percentages. Be concise, structured with short bullet points or numbered steps, and never invent citations.";
+const ANTENNA_SYS = "You are a senior RF/antenna engineer embedded in Shri Ram APS. Give concrete, quantitative engineering answers with numbers in dB, dBi, GHz, mm and percentages. Be concise, structured with short bullet points or numbered steps, and never invent citations.";
 
 export async function clubbedChat(opts: {
   message: string;
@@ -211,7 +211,7 @@ export async function clubbedChat(opts: {
   const googleTask = mode !== "clubbed" || !resolveKeys(opts.keys).googleKey
     ? Promise.resolve<SingleModelResult>({ modelId: resolveKeys(opts.keys).googleModel, provider: "Google AI Studio", ok: false, text: "", latencyMs: 0, error: "Gemini not selected or no Google AI Studio key." })
     : callGemini(opts.keys, `${ctxLine}\n\nEngineering focus: fast Google Gemini synthesis — check the numbers (gain, S11, bandwidth, dimensions), give a concise ranked action list for this design.\nUser question: ${opts.message}`,
-        `${ANTENNA_SYS}\nYou are Gemini in Ram Antenna. Be fast, quantitative and practical; verify every number against the given context.`);
+        `${ANTENNA_SYS}\nYou are Gemini in Shri Ram APS. Be fast, quantitative and practical; verify every number against the given context.`);
 
   const [glm, kimi, google] = await Promise.all([glmTask, kimiTask, googleTask]);
 
@@ -376,7 +376,7 @@ export async function clubbedVision(opts: {
   const kimiPromise = hasKimi && hasImage
     ? callKimi(opts.keys,
         `Analyze this antenna photo or simulation screenshot (${opts.fileName}). Identify the antenna type, visible shape (patch/cross/horn/yagi/monopole/array), approximate dimensions or scaling, feeding method, ports, and any readable frequency or gain numbers. Also here are preliminary model estimates (you may correct them if the image contradicts them): ${baseDump}\n\nReturn ONLY valid JSON (no markdown fences) with keys: antennaType (string), patchSpan (string in mm like "68 x 68 mm²" or "" if unknown), groundSize (string like "90 x 90 mm²"), substrate (string), thicknessMm (string), er (string or number), feeding (string), frequencyGhz (number), mainLobeDirectivity (number dBi), beamwidthDeg (number), sideLobeDb (number dB, negative), summary (string, 2 sentences), observations (array of 4 short engineering observations). Use null for numeric fields you cannot determine from the image rather than guessing wildly.`,
-        `You are Kimi K3, the vision + deep-reasoning specialist of Ram Antenna. Analyze antenna photos and CST/MATLAB screenshots carefully. Return only valid JSON.`,
+        `You are Kimi K3, the vision + deep-reasoning specialist of Shri Ram APS. Analyze antenna photos and CST/MATLAB screenshots carefully. Return only valid JSON.`,
         opts.imageDataUrl, 75000)
     : Promise.resolve<SingleModelResult>({
         modelId: r.kimiModel, provider: "Moonshot AI", ok: false, text: "", latencyMs: 0,
@@ -384,7 +384,7 @@ export async function clubbedVision(opts: {
         error: hasKimi ? "No image data provided for vision" : "Kimi key missing",
       });
 
-  const glmPrompt = `You are GLM-5.3 Flash, the fast RF physics specialist in Ram Antenna. File: "${opts.fileName}" (${opts.fileType}).
+  const glmPrompt = `You are GLM-5.3 Flash, the fast RF physics specialist in Shri Ram APS. File: "${opts.fileName}" (${opts.fileType}).
 Baseline estimates: ${baseDump}
 Write a compact 6-bullet RF engineering review: operating band & application, S11/matching recommendation, substrate loss implication, gain/directivity vs beamwidth trade-off, polarization note, and one concrete MATLAB/CST verification tip. Be concise (under 150 words).`;
 
