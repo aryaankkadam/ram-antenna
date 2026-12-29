@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
+import "@fontsource-variable/space-grotesk";
 import "./globals.css";
 import StaticApiShim from "@/components/StaticApiShim";
 

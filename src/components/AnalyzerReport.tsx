@@ -232,7 +232,7 @@ function AllParameterGraphs({
               />
               <Legend />
               <ReferenceLine y={-10} stroke="#8f959f" strokeDasharray="4 4" label={{ value: "-10 dB", fill: "#9fa5b0", fontSize: 10 }} />
-              <Line dataKey="s11" name="S11 (Port 1)" stroke="#ff783c" strokeWidth={2.2} dot={false} />
+              <Line dataKey="s11" name="S11 (Port 1)" stroke="#FF8A3D" strokeWidth={2.2} dot={false} />
               <Line dataKey="s22" name="S22 (Port 2)" stroke="#f2bd63" strokeWidth={1.8} strokeDasharray="5 3" dot={false} />
               <Line dataKey="s12" name="S12 (Isolation)" stroke="#50d79b" strokeWidth={2} dot={false} />
               <Line dataKey="s21" name="S21 (Coupling)" stroke="#61b1ff" strokeWidth={1.8} strokeDasharray="4 3" dot={false} />
@@ -308,7 +308,7 @@ function AllParameterGraphs({
                 <Tooltip contentStyle={{ background: "#1b1d20", border: "1px solid #36383d", borderRadius: 8, fontSize: 12 }} formatter={(v) => `${Number(v).toFixed(1)}%`} />
                 <Legend />
                 <Line dataKey="radEff" name="Radiation Eff." stroke="#61b1ff" strokeWidth={2} dot={false} />
-                <Line dataKey="totEff" name="Total Eff." stroke="#ff783c" strokeWidth={2} dot={false} />
+                <Line dataKey="totEff" name="Total Eff." stroke="#FF8A3D" strokeWidth={2} dot={false} />
               </LineChart>
             </ResponsiveContainer>
           </div>

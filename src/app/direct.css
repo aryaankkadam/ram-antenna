@@ -33,7 +33,7 @@
   padding: 0 14px 0 19px;
   min-height: 57px;
   border: 1px solid var(--line);
-  background: #141518;
+  background: #0D1420;
   border-radius: 12px;
   justify-content: space-between;
   gap: 12px;
@@ -107,14 +107,14 @@
   color: #69deb0;
 }
 .device-state.phase-connected i {
-  background: #50d79b;
-  box-shadow: 0 0 7px #50d79b59;
+  background: #35D69A;
+  box-shadow: 0 0 7px #35D69A59;
 }
 .device-state.phase-error {
   color: #f3a277;
 }
 .device-state.phase-error i {
-  background: #ff965f;
+  background: #FFA25E;
 }
 .device-state.phase-running,
 .device-state.phase-connecting {
@@ -148,7 +148,7 @@
 }
 .connect-trigger {
   background: #232428;
-  border: 1px solid #3a3c41;
+  border: 1px solid #33455F;
   color: #f4f4f6;
   padding-inline: 12px;
   border-radius: 8px;
@@ -272,7 +272,7 @@
   gap: 6px;
 }
 .bridge-instructions a:hover {
-  color: #ffa06b;
+  color: #FFA25E;
 }
 .bridge-instructions p,
 .desktop-help details p,
@@ -341,7 +341,7 @@
   border: 1px solid #ff97512b;
   background: #4926134d;
   border-radius: 9px;
-  color: #fcb287;
+  color: #FFBE8A;
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
@@ -375,7 +375,7 @@
   height: 34px;
   border-radius: 9px;
   color: var(--positive);
-  background: #50d79b12;
+  background: #35D69A12;
 }
 .paired-computer > div {
   min-width: 0;
@@ -892,13 +892,13 @@
   width: 46px;
   color: var(--accent);
   background: #ff784014;
-  border: 1px solid #ff783c26;
+  border: 1px solid #FF8A3D26;
   flex: none;
 }
 .astra-header > .tag:first-of-type {
-  color: #ff9d6f;
+  color: #FFA25E;
   background: #ff784014;
-  border-color: #ff783c26;
+  border-color: #FF8A3D26;
 }
 .astra-panel .form-note,
 .astra-panel .error-message,
@@ -922,8 +922,8 @@
   line-height: 1.55;
   border-radius: 9px;
   color: var(--sub);
-  background: #ff783c0d;
-  border: 1px solid #ff783c21;
+  background: #FF8A3D0d;
+  border: 1px solid #FF8A3D21;
 }
 .astra-dock-note .link-btn {
   margin-top: 6px;
@@ -985,7 +985,7 @@
 }
 .native-run-trigger:hover,
 .native-run-trigger[aria-expanded="true"] {
-  background: #ffa276;
+  background: #FFA25E;
 }
 .native-run-trigger::before {
   content: "";
