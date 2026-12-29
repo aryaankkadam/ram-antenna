@@ -20,6 +20,7 @@ import {
   FolderKanban,
   Download,
   ArrowUpRight,
+  LogOut,
   type LucideIcon,
 } from "lucide-react";
 import { kitUrl, type Tab } from "@/lib/studio";
@@ -53,12 +54,14 @@ export function WorkspaceBar({
   openAI,
   link,
   clear,
+  onSignOut,
 }: {
   tab: Tab;
   go: (t: Tab) => void;
   openAI: () => void;
   link: () => void;
   clear: () => void;
+  onSignOut?: () => void;
 }) {
   const [help, setHelp] = useState(false);
   const [settings, setSettings] = useState(false);
@@ -200,6 +203,15 @@ export function WorkspaceBar({
                 <CircleHelp />
                 Studio guide
               </button>
+              {onSignOut && (
+                <>
+                  <hr />
+                  <button onClick={onSignOut}>
+                    <LogOut />
+                    Sign out / Switch account
+                  </button>
+                </>
+              )}
             </DropMenu>
           </div>
         </div>

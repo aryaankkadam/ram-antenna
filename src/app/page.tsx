@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -42,6 +42,7 @@ import { DesktopRunMenu, type CSTSource } from "@/components/SolverPanels";
 import type { LinkTarget } from "@/lib/bridgeClient";
 import { removeObsoleteCaches } from "@/lib/siteCache";
 import { Analyzer } from "@/components/Analyzer";
+import { type AuthSession, LoginPage, readAuthSession, saveAuthSession } from "@/components/LoginPage";
 import { DropMenu, Modal, PageHeading, saveCanvas, saveSvg, SelectField } from "@/components/ui";
 import { simulateDesign } from "@/lib/antenna";
 import {
@@ -90,7 +91,38 @@ export interface WorkspaceUpload {
   files: NonNullable<WorkspaceSnapshot["files"]>;
   analyses: NonNullable<WorkspaceSnapshot["analyses"]>;
 }
+let cachedAuthRaw: string | null | undefined;
+let cachedAuthVal: AuthSession | null = null;
+
+function subscribeAuth(cb: () => void) {
+  const onAuth = () => {
+    cachedAuthRaw = undefined;
+    cb();
+  };
+  window.addEventListener("storage", onAuth);
+  window.addEventListener("ram:auth", onAuth);
+  return () => {
+    window.removeEventListener("storage", onAuth);
+    window.removeEventListener("ram:auth", onAuth);
+  };
+}
+
+function getAuthSnapshot(): AuthSession | null | "loading" {
+  if (typeof window === "undefined") return "loading";
+  const raw = window.localStorage.getItem("ram_antenna_auth");
+  if (raw !== cachedAuthRaw) {
+    cachedAuthRaw = raw;
+    cachedAuthVal = readAuthSession();
+  }
+  return cachedAuthVal;
+}
+
+function getServerAuthSnapshot(): "loading" {
+  return "loading";
+}
+
 export default function Home() {
+  const auth = useSyncExternalStore(subscribeAuth, getAuthSnapshot, getServerAuthSnapshot);
   const [tab, setTab] = useState<Tab>("studio");
   const [draft, setDraft] = useState<Design>(DEFAULT_DESIGN);
   const [current, setCurrent] = useState<Design>(DEFAULT_DESIGN);
@@ -571,9 +603,27 @@ export default function Home() {
       </button>
     </DropMenu>
   );
+  if (auth === "loading") {
+    return <div style={{ minHeight: "100vh", background: "var(--bg)" }} />;
+  }
+
+  if (!auth) {
+    return <LoginPage onSuccess={() => window.dispatchEvent(new Event("ram:auth"))} />;
+  }
+
   return (
     <>
-      <WorkspaceBar tab={tab} go={go} openAI={openAssistant} link={showLinks} clear={showCaches} />
+      <WorkspaceBar
+        tab={tab}
+        go={go}
+        openAI={openAssistant}
+        link={showLinks}
+        clear={showCaches}
+        onSignOut={() => {
+          saveAuthSession(null);
+          window.dispatchEvent(new Event("ram:auth"));
+        }}
+      />
       {linkTarget && (
         <LinkDialog
           target={linkTarget}
