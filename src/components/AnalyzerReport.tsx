@@ -32,8 +32,9 @@ import {
 } from "recharts";
 import type { Tool } from "@/app/page";
 import { simulateDesign } from "@/lib/antenna";
-import { buildMatlabFromTouchstone } from "@/lib/bridgeClient";
+import { buildMatlabFromTouchstone, buildMatlabVerifyScript } from "@/lib/bridgeClient";
 import { plotScript } from "@/lib/exports";
+import { fieldCut } from "@/lib/radiation";
 import { fileToDataUrl, type ExtractedInfo } from "@/lib/fileExtractor";
 import { runBrowserOcr, type OcrReading, type PlotTraceReading } from "@/lib/imageReader";
 import type { VisionInsight } from "@/lib/models";
@@ -568,13 +569,56 @@ export default function AnalyzerReport({
     }
   };
 
+  const verifyInMatlab = () => {
+    const stride = Math.max(1, Math.floor(multiPort.length / 80));
+    const sampled = multiPort.filter((_, i) => i % stride === 0 || i === multiPort.length - 1);
+    const eCut = fieldCut(m.profile, 0).map((p) => Number(p.db.toFixed(2)));
+    const hCut = fieldCut(m.profile, 90).map((p) => Number(p.db.toFixed(2)));
+    const verifyCode = buildMatlabVerifyScript({
+      fileName: file.name,
+      antennaType: d.antennaType,
+      f0Ghz: f0,
+      er: d.dielectric,
+      tanDelta: material.loss,
+      hMm: d.thicknessMm,
+      patchW: spec.patchW,
+      patchL: spec.patchL,
+      groundW: spec.groundW,
+      groundL: spec.groundL,
+      predS11Db: s11,
+      predS12Db: s12,
+      predGainDbi: gain,
+      predDirDbi: rad?.directivityDbi ?? m.directivity,
+      predHpbwE: rad?.hpbwEDeg ?? m.beamwidth,
+      predHpbwH: rad?.hpbwHDeg ?? m.beamwidth,
+      freqsGhz: sampled.map((p) => p.freq),
+      s11Curve: sampled.map((p) => p.s11),
+      s12Curve: sampled.map((p) => p.s12),
+      s21Curve: sampled.map((p) => p.s21),
+      s22Curve: sampled.map((p) => p.s22),
+      eCutDb: eCut,
+      hCutDb: hCut,
+      isMeasured: Boolean(ts),
+    });
+    notify("Loaded Analyzer verification script into MATLAB — click Run Script or Save .m!");
+    onTool("matlab", verifyCode);
+  };
+
   const plotScriptInMatlab = async () => {
     if (script && file.size > 1000000) {
       setError("Use a MATLAB script under 1 MB.");
       return;
     }
-    const code = script ? await file.text() : ts ? buildMatlabFromTouchstone(ts, file.name) : plotScript(m, "matlab");
-    onTool("matlab", code);
+    if (script) {
+      onTool("matlab", await file.text());
+      return;
+    }
+    if (ts && ts.points[0]?.s21 !== undefined) {
+      onTool("matlab", buildMatlabFromTouchstone(ts, file.name));
+      return;
+    }
+    verifyInMatlab();
+    void plotScript;
   };
 
   const tabs: [Section, string][] = [
@@ -618,8 +662,12 @@ export default function AnalyzerReport({
         </p>
 
         <div className="action-row" style={{ flexWrap: "wrap" }}>
+          <button className="btn accent small-btn" onClick={verifyInMatlab}>
+            <ArrowUpRight />
+            Verify in MATLAB
+          </button>
           {preview && (
-            <button className="btn accent small-btn" onClick={handleBrowserOcr} disabled={ocrBusy}>
+            <button className="btn small-btn" onClick={handleBrowserOcr} disabled={ocrBusy}>
               {ocrBusy ? <Loader2 className="spinning" /> : <ScanText />}
               {ocrBusy ? `Reading OCR ${ocrPct}%…` : "Read Text / Plot (OCR)"}
             </button>

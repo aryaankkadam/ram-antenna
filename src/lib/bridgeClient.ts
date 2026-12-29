@@ -269,3 +269,131 @@ ax = gca; ax.ThetaZeroLocation='top'; ax.ThetaDir='clockwise';
 title(sprintf('Patch element gain (phi=90 deg, f=%.3f GHz)',f0/1e9));
 `;
 }
+
+export interface MatlabVerifyInput {
+  fileName: string;
+  antennaType: string;
+  f0Ghz: number;
+  er: number;
+  tanDelta: number;
+  hMm: number;
+  patchW: number;
+  patchL: number;
+  groundW: number;
+  groundL: number;
+  predS11Db: number;
+  predS12Db: number;
+  predGainDbi: number;
+  predDirDbi: number;
+  predHpbwE: number;
+  predHpbwH: number;
+  freqsGhz: number[];
+  s11Curve: number[];
+  s12Curve: number[];
+  s21Curve: number[];
+  s22Curve: number[];
+  eCutDb: number[];
+  hCutDb: number[];
+  isMeasured: boolean;
+}
+
+/**
+ * Generates a complete, runnable MATLAB verification script that plots Analyzer's
+ * S11/S12/S21/S22 + E/H radiation cuts AND — when Antenna Toolbox is installed —
+ * runs a real full-wave MoM solve and prints an Analyzer vs MATLAB accuracy table.
+ */
+export function buildMatlabVerifyScript(v: MatlabVerifyInput): string {
+  const safeName = v.fileName.replace(/['\r\n]/g, "").replace(/[^a-zA-Z0-9_ .-]/g, "_").slice(0, 80);
+  const fLow = Math.max(0.08, v.f0Ghz * 0.8);
+  const fHigh = v.f0Ghz * 1.2;
+  const builderBlock =
+    v.antennaType === "Dipole"
+      ? `    ant = dipole('Length', ${(0.475 * (0.299792 / v.f0Ghz)).toFixed(6)}, 'Width', ${(0.015 * (0.299792 / v.f0Ghz)).toFixed(6)});`
+      : v.antennaType === "Monopole"
+        ? `    ant = monopole('Height', ${(0.24 * (0.299792 / v.f0Ghz)).toFixed(6)}, 'GroundPlaneLength', ${(0.65 * (0.299792 / v.f0Ghz)).toFixed(6)}, 'GroundPlaneWidth', ${(0.65 * (0.299792 / v.f0Ghz)).toFixed(6)});`
+        : v.antennaType === "Loop"
+          ? `    ant = loopCircular('Radius', ${(0.155 * (0.299792 / v.f0Ghz)).toFixed(6)});`
+          : `    sub = dielectric('Name', 'AnalyzerSub', 'EpsilonR', ${v.er}, 'LossTangent', ${v.tanDelta}, 'Thickness', ${(v.hMm / 1000).toFixed(7)});
+    ant = patchMicrostrip('Length', ${(v.patchL / 1000).toFixed(7)}, 'Width', ${(v.patchW / 1000).toFixed(7)}, ...
+        'Height', ${(v.hMm / 1000).toFixed(7)}, 'Substrate', sub, ...
+        'GroundPlaneLength', ${(Math.max(v.groundL, v.patchL * 1.6) / 1000).toFixed(7)}, ...
+        'GroundPlaneWidth', ${(Math.max(v.groundW, v.patchW * 1.6) / 1000).toFixed(7)}, ...
+        'FeedOffset', [${((0.2 * v.patchL) / 1000).toFixed(7)} 0]);`;
+
+  return `% Ram Antenna Analyzer -> MATLAB Verification Script
+% File: ${safeName} (${v.antennaType} @ ${v.f0Ghz.toFixed(4)} GHz)
+% Source: ${v.isMeasured ? "Measured sweep + NN radiation" : "Deep MLP v3 prediction"}
+% Run this on your paired PC (Integrations -> MATLAB) or directly inside MATLAB.
+
+clearvars; clc;
+f0_GHz = ${v.f0Ghz.toFixed(5)};
+f_vec  = ${toVec(v.freqsGhz)};
+S11_an = ${toVec(v.s11Curve)};
+S12_an = ${toVec(v.s12Curve)};
+S21_an = ${toVec(v.s21Curve)};
+S22_an = ${toVec(v.s22Curve)};
+
+% --- Figure 1: Analyzer Multi-Port S-Parameters (S11, S12, S21, S22) ---
+figure('Name', 'Analyzer S-Parameters', 'Color', 'w', 'Position', [80 120 980 540]);
+plot(f_vec, S11_an, 'LineWidth', 2.2, 'Color', [0.95 0.35 0.1]); hold on; grid on;
+plot(f_vec, S22_an, '--', 'LineWidth', 1.6, 'Color', [0.85 0.65 0.05]);
+plot(f_vec, S12_an, 'LineWidth', 1.9, 'Color', [0.1 0.68 0.42]);
+plot(f_vec, S21_an, ':', 'LineWidth', 1.8, 'Color', [0.15 0.45 0.9]);
+yline(-10, '--k', '-10 dB match'); yline(-20, ':g', '-20 dB isolation');
+xlabel('Frequency (GHz)'); ylabel('Magnitude (dB)');
+title('Ram Analyzer — S11, S12, S21, S22 (${safeName})');
+legend('S11 (Port 1)', 'S22 (Port 2)', 'S12 (Iso)', 'S21 (Coupling)', 'Location', 'best');
+
+% --- Figure 2: Analyzer E-Plane (phi=0) & H-Plane (phi=90) Radiation Cuts ---
+theta = deg2rad(0:360);
+E_cut = ${toVec(v.eCutDb)};
+H_cut = ${toVec(v.hCutDb)};
+figure('Name', 'Analyzer Radiation Pattern', 'Color', 'w', 'Position', [140 160 760 660]);
+polarplot(theta, E_cut, 'LineWidth', 2, 'Color', [0.92 0.32 0.1]); hold on;
+polarplot(theta, H_cut, 'LineWidth', 2, 'Color', [0.15 0.48 0.92]);
+ax = gca; ax.ThetaZeroLocation = 'top'; ax.ThetaDir = 'clockwise';
+rlim([${(v.predGainDbi - 25).toFixed(1)} ${(v.predGainDbi + 2).toFixed(1)}]);
+legend('E-plane (phi=0 deg)', 'H-plane (phi=90 deg)', 'Location', 'southoutside');
+title(sprintf('Analyzer Radiation Cut @ %.3f GHz (Gain %.2f dBi)', f0_GHz, ${v.predGainDbi.toFixed(2)}));
+
+% --- Real Full-Wave MATLAB MoM Verification (if Antenna Toolbox is installed) ---
+if ~isempty(which('patchMicrostrip'))
+    fprintf('\\n=== Running real MATLAB Antenna Toolbox MoM verification ===\\n');
+${builderBlock}
+    f_sim = linspace(${(fLow * 1e9).toExponential(5)}, ${(fHigh * 1e9).toExponential(5)}, 51);
+    sp = sparameters(ant, f_sim);
+    s11_ml = 20 * log10(max(abs(squeeze(sp.Parameters(1,1,:))), eps));
+    [s11_min_ml, idx_ml] = min(s11_ml);
+    f0_ml = f_sim(idx_ml) / 1e9;
+    dir_ml = max(pattern(ant, f0_ml * 1e9, 0, -90:5:90, 'Type', 'directivity'));
+    gain_ml = max(pattern(ant, f0_ml * 1e9, 0, -90:5:90, 'Type', 'gain'));
+
+    fprintf('\\n%-22s | %-12s | %-12s | %-10s\\n', 'Metric', 'Analyzer NN', 'MATLAB MoM', 'Delta');
+    fprintf('%s\\n', repmat('-', 1, 64));
+    fprintf('%-22s | %9.4f GHz | %9.4f GHz | %+6.2f%%\\n', 'Resonant f0', f0_GHz, f0_ml, (f0_ml - f0_GHz) / f0_GHz * 100);
+    fprintf('%-22s | %9.2f dB  | %9.2f dB  | %+6.2f dB\\n', 'Min S11', ${v.predS11Db.toFixed(2)}, s11_min_ml, s11_min_ml - ${v.predS11Db.toFixed(2)});
+    fprintf('%-22s | %9.2f dBi | %9.2f dBi | %+6.2f dB\\n', 'Peak Directivity', ${v.predDirDbi.toFixed(2)}, dir_ml, dir_ml - ${v.predDirDbi.toFixed(2)});
+    fprintf('%-22s | %9.2f dBi | %9.2f dBi | %+6.2f dB\\n', 'Peak Gain', ${v.predGainDbi.toFixed(2)}, gain_ml, gain_ml - ${v.predGainDbi.toFixed(2)});
+    fprintf('%-22s | %9.2f dB  | (2-port needed)\\n', 'S12 Isolation', ${v.predS12Db.toFixed(2)});
+
+    % Overlay Comparison Plot
+    figure('Name', 'Analyzer vs MATLAB S11 Verification', 'Color', 'w', 'Position', [180 180 960 520]);
+    plot(f_vec, S11_an, '--', 'LineWidth', 2, 'Color', [0.95 0.35 0.1]); hold on; grid on;
+    plot(f_sim / 1e9, s11_ml, 'LineWidth', 2.2, 'Color', [0.05 0.3 0.85]);
+    yline(-10, '--k', '-10 dB Spec');
+    xlabel('Frequency (GHz)'); ylabel('S11 (dB)');
+    title(sprintf('Verification: Analyzer (%.3f GHz) vs MATLAB MoM (%.3f GHz)', f0_GHz, f0_ml));
+    legend('Ram Analyzer NN', 'Real MATLAB MoM', 'Location', 'best');
+
+    figure('Name', 'MATLAB 3D Pattern', 'Color', 'w');
+    pattern(ant, f0_ml * 1e9);
+    title(sprintf('Real MATLAB 3D Radiation Pattern @ %.3f GHz', f0_ml));
+else
+    fprintf('\\nAntenna Toolbox not detected — plotted Analyzer figures (S11/S12/S21/S22 + E/H cuts).\\n');
+    fprintf('Install MATLAB Antenna Toolbox for full-wave MoM verification against Analyzer NN.\\n');
+    fprintf('Analyzer Summary: f0=%.4f GHz, S11=%.2f dB, S12=%.2f dB, Gain=%.2f dBi, HPBW E/H=%.1f/%.1f deg\\n', ...
+        f0_GHz, ${v.predS11Db.toFixed(2)}, ${v.predS12Db.toFixed(2)}, ${v.predGainDbi.toFixed(2)}, ${v.predHpbwE.toFixed(1)}, ${v.predHpbwH.toFixed(1)});
+end
+`;
+}
+
