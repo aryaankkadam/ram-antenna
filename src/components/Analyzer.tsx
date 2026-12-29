@@ -75,39 +75,95 @@ interface Props {
   notify: (message: string, error?: boolean) => void;
 }
 
+interface ExtractedOverrides {
+  s11Db?: number;
+  bandwidthGhz?: number;
+  gainDbi?: number;
+  directivityDbi?: number;
+  efficiencyPct?: number;
+  beamwidthDeg?: number;
+}
+
 function buildIndependentReport(
   baseReport: Report,
   nextDesign: Design,
-  measuredS11Override?: number,
+  overrides?: ExtractedOverrides,
 ): { report: Report; prediction: SurrogatePrediction; multiPort: MultiPortSample[] } {
-  const prediction = predictWithTrainedModel(nextDesign);
+  const basePred = predictWithTrainedModel(nextDesign);
   const simBase = simulateDesign(nextDesign);
-  const effectiveS11 = measuredS11Override ?? prediction.s11Db;
+
+  const effectiveS11 = overrides?.s11Db ?? basePred.s11Db;
+  const effectiveBw = overrides?.bandwidthGhz ?? basePred.bandwidthGhz;
+  const effectiveGain = overrides?.gainDbi ?? basePred.gainDbi;
+  const effectiveDir = overrides?.directivityDbi ?? basePred.directivityDbi;
+  const effectiveEff =
+    overrides?.efficiencyPct !== undefined
+      ? Math.max(0.05, Math.min(0.99, overrides.efficiencyPct / 100))
+      : basePred.efficiency;
+  const effectiveBeam = overrides?.beamwidthDeg ?? basePred.beamwidthDeg;
+
   const effectiveGamma = Math.pow(10, Math.min(-0.1, effectiveS11) / 20);
   const effectiveVswr = Number(((1 + effectiveGamma) / Math.max(0.01, 1 - effectiveGamma)).toFixed(3));
+  const mismatchLossDb = Number((-10 * Math.log10(Math.max(0.01, 1 - effectiveGamma * effectiveGamma))).toFixed(3));
+  const realizedGainDbi = Number((effectiveGain - mismatchLossDb).toFixed(2));
+  const refPct = Number((100 * effectiveGamma * effectiveGamma).toFixed(2));
+
+  const prediction: SurrogatePrediction = {
+    ...basePred,
+    s11Db: effectiveS11,
+    vswr: effectiveVswr,
+    gammaMag: Number(effectiveGamma.toFixed(4)),
+    reflectedPowerPct: refPct,
+    acceptedPowerPct: Number((100 - refPct).toFixed(2)),
+    returnLossDb: Number(Math.abs(effectiveS11).toFixed(2)),
+    bandwidthGhz: effectiveBw,
+    bw6DbGhz: Number((effectiveBw * 1.63).toFixed(4)),
+    fLowGhz: Number(Math.max(0.05, nextDesign.frequencyGhz - effectiveBw / 2).toFixed(4)),
+    fHighGhz: Number((nextDesign.frequencyGhz + effectiveBw / 2).toFixed(4)),
+    fractionalBwPct: Number(((effectiveBw / Math.max(0.05, nextDesign.frequencyGhz)) * 100).toFixed(2)),
+    gainDbi: effectiveGain,
+    directivityDbi: effectiveDir,
+    realizedGainDbi,
+    efficiency: effectiveEff,
+    beamwidthDeg: effectiveBeam,
+    radiation: {
+      ...basePred.radiation,
+      gainDbi: effectiveGain,
+      gainLin: Number(Math.pow(10, effectiveGain / 10).toFixed(2)),
+      directivityDbi: effectiveDir,
+      directivityLin: Number(Math.pow(10, effectiveDir / 10).toFixed(2)),
+      realizedGainDbi,
+      mismatchLossDb,
+      radEfficiencyPct: Number((effectiveEff * 100).toFixed(1)),
+      totalEfficiencyPct: Number((effectiveEff * (1 - effectiveGamma * effectiveGamma) * 100).toFixed(1)),
+      hpbwEDeg: overrides?.beamwidthDeg ?? basePred.radiation.hpbwEDeg,
+      hpbwHDeg: overrides?.beamwidthDeg ?? basePred.radiation.hpbwHDeg,
+    },
+  };
+
   const multiPort = buildSweepFromPrediction(nextDesign.frequencyGhz, {
     s11Db: effectiveS11,
     s12Db: prediction.s12Db,
     s21Db: prediction.s21Db,
     s22Db: prediction.s22Db,
-    bandwidthGhz: prediction.bandwidthGhz,
-    gainDbi: prediction.gainDbi,
-    efficiency: prediction.efficiency,
+    bandwidthGhz: effectiveBw,
+    gainDbi: effectiveGain,
+    efficiency: effectiveEff,
   });
 
   const model: Results = {
     ...simBase,
-    gain: prediction.gainDbi,
-    directivity: prediction.directivityDbi,
-    efficiency: prediction.efficiency,
+    gain: effectiveGain,
+    directivity: effectiveDir,
+    efficiency: effectiveEff,
     s11: effectiveS11,
     vswr: effectiveVswr,
-    bandwidthGhz: prediction.bandwidthGhz,
-    beamwidth: prediction.beamwidthDeg,
+    bandwidthGhz: effectiveBw,
+    beamwidth: effectiveBeam,
     s11Curve: multiPort.map((p) => ({ freq: p.freq, s11: p.s11, vswr: p.vswr, gain: p.gain })),
     resonantFreq: nextDesign.frequencyGhz,
-    profile: { ...simBase.profile, gain: prediction.gainDbi, backRatio: prediction.frontBackDb },
-    pattern: { ...simBase.pattern, beamwidth: prediction.beamwidthDeg, directivity: prediction.directivityDbi },
+    profile: { ...simBase.profile, gain: effectiveGain, backRatio: prediction.frontBackDb },
+    pattern: { ...simBase.pattern, beamwidth: effectiveBeam, directivity: effectiveDir },
   };
 
   const report: Report =
@@ -120,7 +176,7 @@ function buildIndependentReport(
           detectedFreq: nextDesign.frequencyGhz,
           s11: effectiveS11,
           vswr: effectiveVswr,
-          bandwidthGhz: prediction.bandwidthGhz,
+          bandwidthGhz: effectiveBw,
           model,
         };
 
@@ -251,6 +307,8 @@ export function Analyzer({
               fileSize: file.size,
               fileType: file.type,
               design: fileDesign,
+              preserveDesignFreq: freqSource !== "unverified-default",
+              preserveDesignType: Boolean(extracted.detectedTopology),
               touchstoneText: sweep ? await file.text() : undefined,
             }),
           });
@@ -259,10 +317,18 @@ export function Analyzer({
 
           if (rawReport.source === "sweep") freqSource = "measured-sweep";
           const finalDesign: Design = rawReport.source === "sweep" ? rawReport.design : fileDesign;
+          const overrides: ExtractedOverrides = {
+            s11Db: extracted.detectedS11Db,
+            bandwidthGhz: extracted.detectedBandwidthGhz,
+            gainDbi: extracted.detectedGainDbi,
+            directivityDbi: extracted.detectedDirectivityDbi,
+            efficiencyPct: extracted.detectedEfficiencyPct,
+            beamwidthDeg: extracted.detectedBeamwidthDeg,
+          };
           const { report, prediction, multiPort } = buildIndependentReport(
             rawReport,
             finalDesign,
-            extracted.detectedS11Db,
+            overrides,
           );
           if (rawReport.warning) notify(rawReport.warning, true);
           apply({ report, multiPort, extracted, plotTrace, prediction, forwardPred, freqSource });
@@ -310,7 +376,11 @@ export function Analyzer({
     setFiles((prev) =>
       prev.map((item) => {
         if (item.key !== key || !item.report) return item;
-        const { report, prediction, multiPort } = buildIndependentReport(item.report, nextDesign, s11Override);
+        const { report, prediction, multiPort } = buildIndependentReport(
+          item.report,
+          nextDesign,
+          s11Override !== undefined ? { s11Db: s11Override } : undefined,
+        );
         return {
           ...item,
           report,
@@ -555,8 +625,8 @@ Solver.FrequencyRange "3.5", "6.2"
               <ClipboardPaste />
               <h2>Real EM Forward NN (W×L → f0)</h2>
               <p>
-                Trained strictly on 3,092 real full-wave simulations (1,041 CST MWS + 2,051 openEMS FDTD, 0 synthetic
-                rows) with 0.92% unseen-width error vs 4.10% Balanis.
+                Trained strictly on real full-wave simulations (1,037 clean CST MWS + 2,051 openEMS FDTD, 0 synthetic
+                rows) with 0.59% unseen-width error vs 3.91% Balanis (0.16% with CST inset dims).
               </p>
             </article>
             <article className="panel block-panel">

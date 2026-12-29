@@ -154,18 +154,23 @@ function AllParameterGraphs({
   multiPort: MultiPortSample[];
   fileName: string;
 }) {
-  // Build unified multi-port sweep: prefer real measured S12/S21/S22 when present in Touchstone!
+  // ALWAYS prefer real measured S11/VSWR points when a sweep file was uploaded;
+  // only fall back to analytical estimates for ports not present in the file (e.g. S12/S21/S22 in 1-port .s1p/.csv).
+  const hasMeasuredS21 = Boolean(measured && measured.points[0]?.s21 !== undefined);
   const unified = useMemo(() => {
-    if (measured && measured.points[0]?.s21 !== undefined) {
-      return measured.points.map((p) => ({
-        freq: p.freq,
-        s11: p.s11,
-        s12: p.s12 ?? p.s21 ?? -25,
-        s21: p.s21 ?? p.s12 ?? -25,
-        s22: p.s22 ?? p.s11,
-        vswr: p.vswr,
-        rl: Number((-p.s11).toFixed(2)),
-      }));
+    if (measured && measured.points.length > 1) {
+      return measured.points.map((p, idx) => {
+        const ref = multiPort[Math.min(multiPort.length - 1, Math.round((idx / Math.max(1, measured.points.length - 1)) * (multiPort.length - 1)))];
+        return {
+          freq: p.freq,
+          s11: p.s11,
+          s12: p.s12 ?? p.s21 ?? ref?.s12 ?? -25,
+          s21: p.s21 ?? p.s12 ?? ref?.s21 ?? -25,
+          s22: p.s22 ?? ref?.s22 ?? p.s11,
+          vswr: p.vswr,
+          rl: Number((-p.s11).toFixed(2)),
+        };
+      });
     }
     return multiPort.map((p) => ({
       freq: p.freq,
@@ -186,14 +191,20 @@ function AllParameterGraphs({
       <section className="panel block-panel">
         <PanelHeading
           title={
-            measured?.points[0]?.s21 !== undefined
+            hasMeasuredS21
               ? "Measured Multi-Port S-Parameters (S11, S12, S21, S22)"
-              : "Multi-Port S-Parameters (S11, S12, S21, S22)"
+              : measured
+                ? "Measured S11 + Analytical S12/S21/S22"
+                : "Multi-Port S-Parameters (S11, S12, S21, S22)"
           }
           icon={Activity}
         >
-          <span className={`tag ${measured?.points[0]?.s21 !== undefined ? "ok" : ""}`}>
-            {measured?.points[0]?.s21 !== undefined ? "Measured Touchstone" : "S11/BW: Real EM ML · S12/S21/S22: Analytical"}
+          <span className={`tag ${measured ? "ok" : ""}`}>
+            {hasMeasuredS21
+              ? "Measured Touchstone"
+              : measured
+                ? "S11 Measured · S12/S21/S22 Analytical"
+                : "S11/BW: Real EM ML · S12/S21/S22: Analytical"}
           </span>
         </PanelHeading>
         <div className="mini-chart" style={{ height: 290 }}>
@@ -750,7 +761,7 @@ export default function AnalyzerReport({
             <Activity size={16} />
             <span>
               <b>Data provenance (0 synthetic rows):</b> Trained strictly on{" "}
-              <b>1,041 real CST Microwave Studio</b> patches (FR-4, 0.6–6.5 GHz) +{" "}
+              <b>1,037 clean TM₁₀ CST Microwave Studio</b> patches (FR-4, 0.6–6.5 GHz) +{" "}
               <b>2,051 real openEMS FDTD</b> sweeps (εr=3.68, 1–10 GHz).{" "}
               {prediction.domainNote}
               {prediction.nearestReal && (

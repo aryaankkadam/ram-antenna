@@ -29,8 +29,10 @@ export async function POST(req: Request) {
   const hint = fileName.match(/(\d+(?:\.\d+)?)\s*(ghz|mhz)/i);
   const freqHint = hint ? Number(hint[1]) * (hint[2].toLowerCase() === "ghz" ? 1 : 0.001) : null;
   const topology = ANTENNAS.find((x) => fileName.toLowerCase().includes(x.id.toLowerCase()));
-  if (topology) design.antennaType = topology.id;
-  if (freqHint && freqHint >= 0.1 && freqHint <= 40) design.frequencyGhz = freqHint;
+  const hasCallerFreq = Boolean(body.preserveDesignFreq);
+  const hasCallerType = Boolean(body.preserveDesignType);
+  if (topology && !hasCallerType) design.antennaType = topology.id;
+  if (freqHint && freqHint >= 0.1 && freqHint <= 40 && !hasCallerFreq) design.frequencyGhz = freqHint;
   if (ts && ts.minFreqGhz >= 0.1 && ts.minFreqGhz <= 40) design.frequencyGhz = ts.minFreqGhz;
   design.name = fileName.replace(/\.[^/.]+$/, "").slice(0, 115) || "Uploaded design";
   const model = simulateDesign(design);

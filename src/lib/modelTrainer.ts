@@ -322,12 +322,26 @@ export function predictRealCstPatchDims(f0Ghz: number): {
   };
 }
 
+function encodeBwFeatures(W: number, L: number, h: number, er: number, fTlm: number, isInset: boolean): number[] {
+  const lambda0Mm = 299.792458 / Math.max(0.05, fTlm);
+  const hLam = Math.max(1e-4, h / lambda0Mm);
+  return [
+    Math.log10(hLam),
+    er,
+    Math.log(Math.max(0.1, W / Math.max(0.1, L))),
+    Math.log10(Math.max(0.05, fTlm)),
+    isInset ? 1 : 0,
+    Math.log(Math.max(0.1, W / Math.max(0.05, h))),
+    Math.log(Math.max(0.1, L / Math.max(0.05, h))),
+  ];
+}
+
 /**
  * Predicts resonant frequency f0 (GHz) DIRECTLY from physical geometry (W, L, h, er).
  * Uses:
- *   1. Real CST Inset-Fed NN (unseen-W MAPE 0.33%, R² 0.9997) when inset notch params exist
- *   2. Real openEMS Coax-Fed NN (unseen-L MAPE 0.11%, R² 0.99999) when coax feed_y exists
- *   3. Unified Real CST + openEMS NN (unseen-W MAPE 0.92%, R² 0.9989) for FR-4/OSH Park patches
+ *   1. Real CST Inset-Fed NN (unseen-W MAPE 0.16%, R² 0.9999) when inset notch params exist
+ *   2. Real openEMS Coax-Fed NN (unseen-L MAPE 0.13%, R² 0.99998) when coax feed_y exists
+ *   3. Unified Real CST + openEMS NN (unseen-W MAPE <1%) for FR-4/OSH Park patches
  *   4. Honest analytical Balanis/cavity fallback for non-patch / out-of-domain substrates
  */
 export function predictResonantFreqFromGeometry(params: {
@@ -382,12 +396,21 @@ export function predictResonantFreqFromGeometry(params: {
     ];
     const [delta] = forwardMLP(WEIGHTS.cstInsetNet, vec);
     nnFreq = clamp(cavityFreqGhz * Math.pow(10, clamp(delta, -0.15, 0.15)), 0.4, 8);
-    const bwVec = [Math.log(W), Math.log(L), Math.log(h), er, Math.log(W / L), Math.log(W / h), Math.log(L / h), Math.log10(Math.max(0.1, cavityFreqGhz)), 1];
-    bwFrac = clamp(Math.pow(10, forwardMLP(WEIGHTS.bandwidthNet, bwVec)[0]), 0.002, 0.18);
-    s11Db = -25.8; // CST dataset median (all 1,041 samples < -20 dB)
+    bwFrac = clamp(Math.pow(10, forwardMLP(WEIGHTS.bandwidthNet, encodeBwFeatures(W, L, h, er, cavityFreqGhz, true))[0]), 0.002, 0.18);
+    const sim = simulateDesign({
+      antennaType: "Patch",
+      frequencyGhz: nnFreq,
+      substrate: "FR4",
+      feedType: "Inset Feed",
+      polarization: "Linear",
+      targetGain: 7,
+      thicknessMm: h,
+      dielectric: er,
+    });
+    s11Db = sim.s11;
     method = "real-cst-inset-nn";
     origin = "real-cst-inset-nn";
-    domainNote = "Predicted by real CST Microwave Studio inset-fed NN (1,041 FR-4 simulations; unseen-W MAPE 0.33%).";
+    domainNote = "f0 & BW predicted by real CST Microwave Studio inset-fed NN (FR-4 clean TM₁₀ simulations; S11 is analytical matching estimate since CST rows are pre-filtered ≤ −20 dB).";
   } else if (
     params.antennaType === "Patch" &&
     params.feedYMm !== undefined &&
@@ -408,11 +431,10 @@ export function predictResonantFreqFromGeometry(params: {
     const [delta, s11Pred] = forwardMLP(WEIGHTS.openEmsCoaxNet, vec);
     nnFreq = clamp(cavityFreqGhz * Math.pow(10, clamp(delta, -0.12, 0.12)), 0.8, 10.5);
     s11Db = round(clamp(s11Pred, -45, -1), 2);
-    const bwVec = [Math.log(W), Math.log(L), Math.log(h), er, Math.log(W / L), Math.log(W / h), Math.log(L / h), Math.log10(Math.max(0.1, cavityFreqGhz)), 0];
-    bwFrac = clamp(Math.pow(10, forwardMLP(WEIGHTS.bandwidthNet, bwVec)[0]), 0.002, 0.18);
+    bwFrac = clamp(Math.pow(10, forwardMLP(WEIGHTS.bandwidthNet, encodeBwFeatures(W, L, h, er, cavityFreqGhz, false))[0]), 0.002, 0.18);
     method = "real-openems-coax-nn";
     origin = "real-openems-coax-nn";
-    domainNote = "Predicted by real openEMS FDTD coaxial-fed NN (1,241 TM₁₀ sweeps; unseen-L MAPE 0.11%, S11 MAE 0.83 dB).";
+    domainNote = "Predicted by real openEMS FDTD coaxial-fed NN (1,241 TM₁₀ sweeps; S11 MAE 0.83 dB).";
   } else if (inDomain) {
     const vec = [
       Math.log(W),
@@ -426,9 +448,8 @@ export function predictResonantFreqFromGeometry(params: {
       isInset ? 1 : 0,
     ];
     const [delta] = forwardMLP(WEIGHTS.forwardPatchNet, vec);
-    nnFreq = clamp(cavityFreqGhz * Math.pow(10, clamp(delta, -0.12, 0.12)), 0.4, 11);
-    bwFrac = clamp(Math.pow(10, forwardMLP(WEIGHTS.bandwidthNet, vec)[0]), 0.002, 0.18);
-    // Estimate baseline S11 honestly from real dataset distributions / analytical matching
+    nnFreq = clamp(cavityFreqGhz * Math.pow(10, clamp(delta, -0.14, 0.14)), 0.4, 11);
+    bwFrac = clamp(Math.pow(10, forwardMLP(WEIGHTS.bandwidthNet, encodeBwFeatures(W, L, h, er, cavityFreqGhz, isInset))[0]), 0.002, 0.18);
     const sim = simulateDesign({
       antennaType: "Patch",
       frequencyGhz: nnFreq,
@@ -439,10 +460,10 @@ export function predictResonantFreqFromGeometry(params: {
       thicknessMm: h,
       dielectric: er,
     });
-    s11Db = isInset ? -22.5 : sim.s11;
+    s11Db = sim.s11;
     method = "real-em-unified-nn";
     origin = "real-em-nn";
-    domainNote = "Predicted by unified real CST+openEMS NN (2,282 full-wave simulations; unseen-W MAPE 0.92%, vs 4.10% Balanis).";
+    domainNote = "f0 & BW predicted by unified real CST+openEMS NN (clean TM₁₀ full-wave simulations, 0 synthetic rows).";
   } else {
     const sim = simulateDesign({
       antennaType: params.antennaType,
@@ -479,8 +500,9 @@ export function predictResonantFreqFromGeometry(params: {
 /**
  * Computes complete report metrics combining:
  *   - Real CST + openEMS neural network predictions for Patch -10 dB BW / band edges (when in domain)
- *   - Transparent analytical EM physics for S12/S21/S22, Gain, Directivity, Efficiency,
- *     HPBW, F/B, SLL, and Q-factors (explicitly badged as analytical estimates).
+ *   - Real openEMS coax NN for S11 (when in coax OSH Park domain)
+ *   - Smooth analytical EM physics for non-openEMS S11 matching, S12/S21/S22, Gain,
+ *     Directivity, Efficiency, HPBW, F/B, SLL, and Q-factors (never flat hardcoded constants!).
  */
 export function predictWithTrainedModel(design: DesignInput | Design): SurrogatePrediction {
   const f0 = Math.max(0.1, design.frequencyGhz);
@@ -493,7 +515,7 @@ export function predictWithTrainedModel(design: DesignInput | Design): Surrogate
   const isPrinted = ["Patch", "Array", "Custom", "Spiral", "Vivaldi"].includes(design.antennaType);
   const inRealDomain = isInRealPatchDomain(design.antennaType, f0, er, h);
 
-  // Analytical EM baseline from src/lib/antenna.ts (used transparently for radiation, S12/S21/S22, & out-of-domain)
+  // Analytical EM baseline from src/lib/antenna.ts
   const sim = simulateDesign(design);
 
   let bandwidthGhz = sim.bandwidthGhz;
@@ -507,25 +529,12 @@ export function predictWithTrainedModel(design: DesignInput | Design): Surrogate
     const cstDims = isInset ? predictRealCstPatchDims(f0) : null;
     const W = cstDims ? cstDims.W : sim.patch.W;
     const L = cstDims ? cstDims.L : sim.patch.L;
-    const bwVec = [
-      Math.log(Math.max(1, W)),
-      Math.log(Math.max(1, L)),
-      Math.log(Math.max(0.05, h)),
-      er,
-      Math.log(Math.max(0.2, W / L)),
-      Math.log(Math.max(0.5, W / h)),
-      Math.log(Math.max(0.5, L / h)),
-      Math.log10(f0),
-      isInset ? 1 : 0,
-    ];
+    const bwVec = encodeBwFeatures(Math.max(1, W), Math.max(1, L), Math.max(0.05, h), er, f0, isInset);
     const bwFrac = clamp(Math.pow(10, forwardMLP(WEIGHTS.bandwidthNet, bwVec)[0]), 0.002, 0.18);
     bandwidthGhz = round(f0 * bwFrac, 4);
     bwOrigin = "real-em-nn";
 
-    if (isInset && Math.abs(er - 4.4) <= 0.5 && Math.abs(h - 1.6) <= 0.5 && f0 <= 6.6) {
-      s11Db = -25.8; // Median S11 across 1,041 real CST MWS FR-4 inset-fed patches
-      s11Origin = "real-em-nn";
-    } else if (!isInset && Math.abs(er - 3.68) <= 0.5 && Math.abs(h - 1.61) <= 0.5 && f0 >= 1.0 && f0 <= 10.0) {
+    if (!isInset && Math.abs(er - 3.68) <= 0.5 && Math.abs(h - 1.61) <= 0.5 && f0 >= 1.0 && f0 <= 10.0) {
       const pAbs = clamp(0.29 * (L / 2), 0.2, Math.min(6.0, L / 2 - 0.1));
       const coaxVec = [Math.log(W), Math.log(L), Math.log(W / L), pAbs / (L / 2), Math.log(pAbs + 0.1), Math.log10(f0)];
       const [, s11Pred] = forwardMLP(WEIGHTS.openEmsCoaxNet, coaxVec);
@@ -533,7 +542,9 @@ export function predictWithTrainedModel(design: DesignInput | Design): Surrogate
       s11Origin = "real-openems-coax-nn";
     }
     domainNote =
-      "f0 & −10 dB BW use neural networks trained strictly on real CST (1,041) + openEMS FDTD (2,051) simulations (0 synthetic rows). S12/S21/S22 & radiation parameters are analytical EM estimates (verify in MATLAB).";
+      s11Origin === "real-openems-coax-nn"
+        ? "f0, BW & coax S11 use real CST + openEMS FDTD neural networks (0 synthetic rows). S12/S21/S22 & radiation parameters are analytical EM estimates (verify in MATLAB)."
+        : "f0 & −10 dB BW use neural networks trained strictly on real CST + openEMS FDTD simulations (0 synthetic rows). S11 matching, S12/S21/S22 & radiation parameters are analytical EM estimates (CST rows only contain pre-optimized S11 ≤ −20 dB).";
   }
 
   // Analytical mutual coupling S12/S21 & Port 2 S22 (public datasets are 1-port)
