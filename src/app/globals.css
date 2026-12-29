@@ -2230,10 +2230,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible, summary:focus-v
 }
 
 /* ============================================================
-   DESIGN SYSTEM v5 — Exact musign.net/en/project Editorial
-   ============================================================
-   Dark Canvas (#0f0f0f) · Card Surface (#161616)
-   Floating Pill (#1a1a1a) · Light Contrast (#f0f0f0)
+   DESIGN SYSTEM v5 — Musign Editorial (#0f0f0f + #FACC15 Yellow)
    ============================================================ */
 
 :root {
@@ -2241,13 +2238,13 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible, summary:focus-v
   --bg-elev: #161616;
   --panel: #161616;
   --panel-2: #1c1c1c;
-  --line: rgba(240, 240, 240, 0.16);
-  --line-strong: rgba(240, 240, 240, 0.30);
-  --text: #f0f0f0;
-  --sub: rgba(240, 240, 240, 0.72);
-  --muted: rgba(240, 240, 240, 0.48);
-  --accent: #f0f0f0;
-  --accent-2: #ffffff;
+  --line: rgba(250, 204, 21, 0.18);
+  --line-strong: rgba(250, 204, 21, 0.36);
+  --text: #FACC15;
+  --sub: rgba(250, 204, 21, 0.78);
+  --muted: rgba(250, 204, 21, 0.56);
+  --accent: #FACC15;
+  --accent-2: #FDE047;
   --signal: #60a5fa;
   --positive: #34d399;
   --radius: 0px;
@@ -2256,7 +2253,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible, summary:focus-v
 
 body {
   background: #0f0f0f;
-  color: #f0f0f0;
+  color: #FACC15;
 }
 
 /* --- Floating Centered Pill Navbar (.gnb-box style) --- */
@@ -2267,12 +2264,12 @@ body {
   width: fit-content;
   max-width: calc(100vw - 32px);
   margin: 16px auto 0;
-  background: rgba(26, 26, 26, 0.88);
+  background: rgba(20, 20, 20, 0.92);
   -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
-  border: 1px solid rgba(240, 240, 240, 0.12);
+  border: 1px solid rgba(250, 204, 21, 0.22);
   border-radius: 12px;
-  box-shadow: 0 18px 42px -18px rgba(0, 0, 0, 0.75);
+  box-shadow: 0 18px 42px -18px rgba(0, 0, 0, 0.85);
 }
 .topbar::after {
   display: none;
@@ -2286,7 +2283,7 @@ body {
   margin: 0;
 }
 .wordmark {
-  color: #f0f0f0;
+  color: #FACC15;
   padding: 0 10px 0 6px;
   height: 32px;
   border-radius: 7px;
@@ -2296,13 +2293,14 @@ body {
   height: 24px;
   border-radius: 5px;
   box-shadow: none;
-  border: 1px solid rgba(240, 240, 240, 0.18);
+  border: 1px solid rgba(250, 204, 21, 0.28);
 }
 .wordmark-name {
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+  color: #FDE047;
 }
 .wordmark-aps,
 .build-tag {
@@ -2319,15 +2317,15 @@ body {
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: rgba(240, 240, 240, 0.62);
+  color: rgba(250, 204, 21, 0.65);
 }
 .nav-links > button:hover {
-  color: #f0f0f0;
-  background: rgba(240, 240, 240, 0.08);
+  color: #FDE047;
+  background: rgba(250, 204, 21, 0.1);
 }
 .nav-links > button[aria-current] {
-  color: #f0f0f0;
-  background: rgba(240, 240, 240, 0.14);
+  color: #FDE047;
+  background: rgba(250, 204, 21, 0.16);
 }
 .nav-links > button[aria-current]::after {
   display: none;
@@ -2336,15 +2334,15 @@ body {
   gap: 4px;
 }
 .utilities-divider {
-  background: rgba(240, 240, 240, 0.14);
+  background: rgba(250, 204, 21, 0.2);
   height: 18px;
 }
 .assistant-trigger {
   height: 32px;
   padding: 0 14px;
   border-radius: 7px;
-  background: #f0f0f0;
-  color: #1a1a1a;
+  background: #FACC15;
+  color: #0f0f0f;
   border: none;
   font-size: 12px;
   font-weight: 700;
@@ -2352,20 +2350,19 @@ body {
   text-transform: uppercase;
 }
 .assistant-trigger:hover {
-  background: #ffffff;
-  opacity: 0.88;
+  background: #FDE047;
 }
 .icon-btn {
   height: 32px;
   min-width: 32px;
   border-radius: 7px;
-  color: rgba(240, 240, 240, 0.78);
+  color: rgba(250, 204, 21, 0.8);
   background: transparent;
   border-color: transparent;
 }
 .icon-btn:hover {
-  color: #f0f0f0;
-  background: rgba(240, 240, 240, 0.12);
+  color: #FDE047;
+  background: rgba(250, 204, 21, 0.12);
 }
 
 /* --- Editorial Section Meta Bar (.pj-iov style) --- */
@@ -2376,13 +2373,13 @@ body {
   gap: 16px;
   padding: 18px 0 14px;
   margin-bottom: 18px;
-  border-bottom: 1px solid rgba(240, 240, 240, 0.16);
+  border-bottom: 1px solid rgba(250, 204, 21, 0.22);
   font-family: var(--code);
   font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: rgba(240, 240, 240, 0.6);
+  color: rgba(250, 204, 21, 0.7);
 }
 
 /* --- Sharp 0px Architectural Panels & High-Contrast Controls --- */
@@ -2390,65 +2387,68 @@ body {
 .card,
 .solver-strip,
 .direct-scan-grid,
-.direct-f0-box,
-.direct-chip,
 .honest-alert {
   background: #161616;
-  border: 1px solid rgba(240, 240, 240, 0.14);
+  border: 1px solid rgba(250, 204, 21, 0.18);
   border-radius: 0px;
   box-shadow: none;
-  color: #f0f0f0;
+  color: #FACC15;
 }
 
-.direct-f0-box {
-  background: #1b1b1b;
-  border-color: rgba(240, 240, 240, 0.24);
-}
-.direct-f0-box strong,
-.direct-chip strong,
+.panel h1,
 .panel h2,
 .panel h3,
-.page-heading h1 {
-  color: #f0f0f0;
+.panel h4,
+.page-heading h1,
+.headline h1,
+.field-panel .panel-title h2,
+.field-panel .field-metric div {
+  color: #FDE047;
 }
-.direct-chip span,
 .panel p,
-.help-copy p {
-  color: rgba(240, 240, 240, 0.68);
+.help-copy p,
+.field-panel .field-metric p,
+.field-panel .field-metric span {
+  color: rgba(250, 204, 21, 0.74);
 }
 
 input,
 select,
 textarea {
   background: #111111;
-  color: #f0f0f0;
-  border-color: rgba(240, 240, 240, 0.18);
+  color: #FDE047;
+  border-color: rgba(250, 204, 21, 0.24);
   border-radius: 4px;
+}
+input::placeholder,
+textarea::placeholder {
+  color: rgba(250, 204, 21, 0.4);
 }
 input:focus,
 select:focus,
 textarea:focus {
-  border-color: #f0f0f0;
+  border-color: #FDE047;
 }
 
 .btn {
   background: #1b1b1b;
-  color: #f0f0f0;
-  border: 1px solid rgba(240, 240, 240, 0.18);
+  color: #FACC15;
+  border: 1px solid rgba(250, 204, 21, 0.24);
   border-radius: 7px;
 }
 .btn:hover {
   background: #242424;
-  border-color: rgba(240, 240, 240, 0.4);
+  border-color: #FDE047;
+  color: #FDE047;
 }
 .btn.bright,
 .btn.accent,
 button.primary,
 .btn-primary,
 .primary-btn {
-  background: #f0f0f0;
+  background: #FACC15;
   color: #0f0f0f;
-  border-color: #f0f0f0;
+  border-color: #FACC15;
   font-weight: 700;
 }
 .btn.bright:hover,
@@ -2456,29 +2456,29 @@ button.primary,
 button.primary:hover,
 .btn-primary:hover,
 .primary-btn:hover {
-  background: #ffffff;
-  border-color: #ffffff;
-  opacity: 0.9;
+  background: #FDE047;
+  border-color: #FDE047;
+  color: #0f0f0f;
 }
 
 .drop-menu,
 .modal-card,
 .assistant-dock {
   background: #161616;
-  border: 1px solid rgba(240, 240, 240, 0.18);
-  color: #f0f0f0;
+  border: 1px solid rgba(250, 204, 21, 0.24);
+  color: #FACC15;
 }
 .drop-menu button {
-  color: #f0f0f0;
+  color: #FACC15;
 }
 .drop-menu button:hover {
-  background: rgba(240, 240, 240, 0.1);
+  background: rgba(250, 204, 21, 0.12);
 }
 
 .chat-fab {
-  background: #f0f0f0;
+  background: #FACC15;
   color: #0f0f0f;
-  border: 1px solid #f0f0f0;
+  border: 1px solid #FACC15;
   border-radius: 10px;
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -2486,13 +2486,13 @@ button.primary:hover,
   box-shadow: 0 14px 36px -10px rgba(0, 0, 0, 0.85);
 }
 .chat-fab:hover {
-  background: #ffffff;
+  background: #FDE047;
 }
 
 .tag {
-  background: rgba(240, 240, 240, 0.08);
-  border-color: rgba(240, 240, 240, 0.18);
-  color: rgba(240, 240, 240, 0.82);
+  background: rgba(250, 204, 21, 0.1);
+  border-color: rgba(250, 204, 21, 0.26);
+  color: #FDE047;
 }
 .tag.ok {
   background: rgba(52, 211, 153, 0.14);
@@ -2506,20 +2506,20 @@ button.primary:hover,
 }
 
 ::selection {
-  background: #f0f0f0;
+  background: #FACC15;
   color: #0f0f0f;
 }
 
 * {
-  scrollbar-color: #333333 #0f0f0f;
+  scrollbar-color: #4a4114 #0f0f0f;
 }
 
-/* --- Musign Light Contrast Finale Footer (.ft.r6-ft style) --- */
+/* --- Musign Yellow Contrast Finale Footer (.ft.r6-ft style) --- */
 .musign-footer {
   margin-top: 64px;
-  background: #f0f0f0;
+  background: #FACC15;
   color: #0f0f0f;
-  border-top: 1px solid rgba(15, 15, 15, 0.16);
+  border-top: 1px solid rgba(15, 15, 15, 0.2);
   overflow: hidden;
 }
 .musign-ft-row {
@@ -2527,13 +2527,13 @@ button.primary:hover,
   grid-template-columns: 1.4fr repeat(3, minmax(0, 1fr));
   gap: 16px;
   padding: 20px 40px;
-  border-bottom: 1px solid rgba(15, 15, 15, 0.12);
+  border-bottom: 1px solid rgba(15, 15, 15, 0.16);
   font-family: var(--code);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: rgba(15, 15, 15, 0.72);
+  color: rgba(15, 15, 15, 0.82);
 }
 .musign-top-btn {
   justify-self: end;
@@ -2541,6 +2541,7 @@ button.primary:hover,
   border: none;
   padding: 0;
   font: inherit;
+  font-weight: 700;
   text-transform: uppercase;
   color: #0f0f0f;
   cursor: pointer;
@@ -2561,7 +2562,7 @@ button.primary:hover,
 }
 
 /* ============================================================
-   LOGIN PAGE — Musign Dark Editorial + Firebase Google Login
+   LOGIN PAGE — Musign Dark Editorial + Yellow + Firebase Auth
    ============================================================ */
 
 .login-shell {
@@ -2569,22 +2570,22 @@ button.primary:hover,
   display: grid;
   grid-template-columns: 1.12fr 0.88fr;
   background: #0f0f0f;
-  color: #f0f0f0;
+  color: #FACC15;
 }
 
 .login-editorial {
   position: relative;
   background:
-    radial-gradient(ellipse at 50% 42%, rgba(96, 165, 250, 0.12), transparent 55%),
-    radial-gradient(ellipse at 32% 60%, rgba(232, 121, 249, 0.08), transparent 50%),
+    radial-gradient(ellipse at 50% 42%, rgba(250, 204, 21, 0.10), transparent 55%),
+    radial-gradient(ellipse at 32% 60%, rgba(234, 179, 8, 0.06), transparent 50%),
     #0f0f0f;
-  color: #f0f0f0;
+  color: #FACC15;
   padding: 40px 48px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: 32px;
-  border-right: 1px solid rgba(240, 240, 240, 0.14);
+  border-right: 1px solid rgba(250, 204, 21, 0.18);
 }
 
 .login-ed-top {
@@ -2604,7 +2605,7 @@ button.primary:hover,
   width: 34px;
   height: 34px;
   border-radius: 6px;
-  background: #f0f0f0;
+  background: #FACC15;
   color: #0f0f0f;
   display: grid;
   place-items: center;
@@ -2621,14 +2622,14 @@ button.primary:hover,
   font-size: 14px;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: #f0f0f0;
+  color: #FDE047;
 }
 
 .login-brand-tag {
   display: block;
   font-family: var(--code);
   font-size: 11px;
-  color: rgba(240, 240, 240, 0.56);
+  color: rgba(250, 204, 21, 0.62);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
@@ -2638,9 +2639,9 @@ button.primary:hover,
   font-size: 11px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: rgba(240, 240, 240, 0.72);
+  color: rgba(250, 204, 21, 0.78);
   padding: 6px 10px;
-  border: 1px solid rgba(240, 240, 240, 0.18);
+  border: 1px solid rgba(250, 204, 21, 0.24);
   border-radius: 7px;
 }
 
@@ -2658,12 +2659,18 @@ button.primary:hover,
   width: 100%;
   height: 100%;
 }
+.login-orbital-ring circle:first-child {
+  stroke: rgba(250, 204, 21, 0.34);
+}
+.login-orbital-ring circle:last-child {
+  stroke: rgba(250, 204, 21, 0.16);
+}
 .login-orbital-glyph {
   font-family: var(--display);
   font-size: 46px;
   font-weight: 700;
   letter-spacing: -0.05em;
-  color: #f0f0f0;
+  color: #FDE047;
 }
 
 .login-ed-hero {
@@ -2676,7 +2683,7 @@ button.primary:hover,
   font-weight: 500;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: rgba(240, 240, 240, 0.6);
+  color: rgba(250, 204, 21, 0.68);
   margin-bottom: 16px;
 }
 
@@ -2686,18 +2693,18 @@ button.primary:hover,
   font-weight: 500;
   line-height: 1.06;
   letter-spacing: -0.035em;
-  color: #f0f0f0;
+  color: #FDE047;
   margin: 0 0 18px;
 }
 
 .login-ed-hero h1 span {
-  color: rgba(240, 240, 240, 0.56);
+  color: rgba(250, 204, 21, 0.62);
 }
 
 .login-lead {
   font-size: 14.5px;
   line-height: 1.6;
-  color: rgba(240, 240, 240, 0.68);
+  color: rgba(250, 204, 21, 0.74);
   margin: 0;
   max-width: 460px;
 }
@@ -2707,7 +2714,7 @@ button.primary:hover,
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 20px;
   padding-top: 24px;
-  border-top: 1px solid rgba(240, 240, 240, 0.16);
+  border-top: 1px solid rgba(250, 204, 21, 0.2);
 }
 
 .login-ed-metrics > div span {
@@ -2716,7 +2723,7 @@ button.primary:hover,
   font-size: 11px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: rgba(240, 240, 240, 0.52);
+  color: rgba(250, 204, 21, 0.56);
   margin-bottom: 6px;
 }
 
@@ -2726,14 +2733,14 @@ button.primary:hover,
   font-size: 24px;
   font-weight: 600;
   letter-spacing: -0.03em;
-  color: #f0f0f0;
+  color: #FDE047;
   margin-bottom: 2px;
 }
 
 .login-ed-metrics > div small {
   display: block;
   font-size: 12px;
-  color: rgba(240, 240, 240, 0.55);
+  color: rgba(250, 204, 21, 0.62);
 }
 
 .login-form-pane {
@@ -2760,7 +2767,7 @@ button.primary:hover,
   font-weight: 500;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: rgba(240, 240, 240, 0.56);
+  color: rgba(250, 204, 21, 0.64);
   margin-bottom: 8px;
 }
 
@@ -2769,13 +2776,13 @@ button.primary:hover,
   font-size: 28px;
   font-weight: 600;
   letter-spacing: -0.03em;
-  color: #f0f0f0;
+  color: #FDE047;
   margin: 0 0 6px;
 }
 
 .login-card-head p {
   font-size: 13.5px;
-  color: rgba(240, 240, 240, 0.65);
+  color: rgba(250, 204, 21, 0.7);
   margin: 0;
 }
 
@@ -2783,8 +2790,8 @@ button.primary:hover,
   width: 100%;
   height: 48px;
   border-radius: 7px;
-  border: 1px solid #f0f0f0;
-  background: #f0f0f0;
+  border: 1px solid #FACC15;
+  background: #FACC15;
   color: #0f0f0f;
   font-family: var(--display);
   font-size: 14px;
@@ -2795,12 +2802,11 @@ button.primary:hover,
   justify-content: center;
   gap: 10px;
   cursor: pointer;
-  transition: opacity 0.16s ease, transform 0.16s ease;
+  transition: background 0.16s ease, opacity 0.16s ease;
 }
 
 .login-google-btn:hover:not(:disabled) {
-  background: #ffffff;
-  opacity: 0.92;
+  background: #FDE047;
 }
 
 .login-google-btn:disabled {
@@ -2817,8 +2823,8 @@ button.primary:hover,
   width: 100%;
   height: 38px;
   border-radius: 7px;
-  border: 1px solid rgba(240, 240, 240, 0.25);
-  color: #f0f0f0;
+  border: 1px solid rgba(250, 204, 21, 0.3);
+  color: #FDE047;
   font-size: 12.5px;
   font-weight: 600;
   text-decoration: none;
@@ -2829,7 +2835,7 @@ button.primary:hover,
   align-items: center;
   gap: 12px;
   margin: 18px 0;
-  color: rgba(240, 240, 240, 0.45);
+  color: rgba(250, 204, 21, 0.5);
   font-family: var(--code);
   font-size: 11px;
   letter-spacing: 0.08em;
@@ -2841,13 +2847,13 @@ button.primary:hover,
   content: "";
   flex: 1;
   height: 1px;
-  background: rgba(240, 240, 240, 0.14);
+  background: rgba(250, 204, 21, 0.18);
 }
 
 .login-mode-tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  border-bottom: 1px solid rgba(240, 240, 240, 0.14);
+  border-bottom: 1px solid rgba(250, 204, 21, 0.18);
   margin-bottom: 18px;
 }
 
@@ -2861,13 +2867,13 @@ button.primary:hover,
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: rgba(240, 240, 240, 0.48);
+  color: rgba(250, 204, 21, 0.52);
   cursor: pointer;
 }
 
 .login-mode-tabs button[aria-selected="true"] {
-  color: #f0f0f0;
-  border-bottom-color: #f0f0f0;
+  color: #FDE047;
+  border-bottom-color: #FDE047;
 }
 
 .login-form {
@@ -2888,16 +2894,16 @@ button.primary:hover,
   font-weight: 500;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: rgba(240, 240, 240, 0.6);
+  color: rgba(250, 204, 21, 0.68);
 }
 
 .login-field select {
   height: 42px;
   padding: 0 12px;
-  border: 1px solid rgba(240, 240, 240, 0.16);
+  border: 1px solid rgba(250, 204, 21, 0.22);
   border-radius: 7px;
   background: #0f0f0f;
-  color: #f0f0f0;
+  color: #FDE047;
   font-size: 13.5px;
 }
 
@@ -2905,17 +2911,17 @@ button.primary:hover,
   display: flex;
   align-items: center;
   gap: 10px;
-  border: 1px solid rgba(240, 240, 240, 0.16);
+  border: 1px solid rgba(250, 204, 21, 0.22);
   border-radius: 7px;
   padding: 0 12px;
   height: 42px;
   background: #0f0f0f;
-  color: rgba(240, 240, 240, 0.5);
+  color: rgba(250, 204, 21, 0.6);
 }
 
 .login-input-wrap:focus-within {
-  border-color: #f0f0f0;
-  color: #f0f0f0;
+  border-color: #FDE047;
+  color: #FDE047;
 }
 
 .login-input-wrap input {
@@ -2925,7 +2931,7 @@ button.primary:hover,
   background: transparent;
   outline: none;
   font-size: 14px;
-  color: #f0f0f0;
+  color: #FDE047;
 }
 
 .login-error {
@@ -2943,9 +2949,9 @@ button.primary:hover,
   margin-top: 2px;
   height: 44px;
   border-radius: 7px;
-  border: 1px solid rgba(240, 240, 240, 0.24);
+  border: 1px solid rgba(250, 204, 21, 0.32);
   background: #1f1f1f;
-  color: #f0f0f0;
+  color: #FDE047;
   font-family: var(--display);
   font-size: 13.5px;
   font-weight: 600;
@@ -2959,7 +2965,7 @@ button.primary:hover,
 
 .login-submit:hover {
   background: #2a2a2a;
-  border-color: #f0f0f0;
+  border-color: #FDE047;
 }
 
 .login-guest {
@@ -2967,9 +2973,9 @@ button.primary:hover,
   width: 100%;
   height: 42px;
   border-radius: 7px;
-  border: 1px solid rgba(240, 240, 240, 0.14);
+  border: 1px solid rgba(250, 204, 21, 0.2);
   background: transparent;
-  color: rgba(240, 240, 240, 0.72);
+  color: rgba(250, 204, 21, 0.78);
   font-family: var(--display);
   font-size: 13px;
   font-weight: 600;
@@ -2981,8 +2987,8 @@ button.primary:hover,
 }
 
 .login-guest:hover {
-  border-color: rgba(240, 240, 240, 0.4);
-  color: #f0f0f0;
+  border-color: #FDE047;
+  color: #FDE047;
 }
 
 .login-foot-note {
@@ -2993,7 +2999,7 @@ button.primary:hover,
   gap: 6px;
   font-family: var(--code);
   font-size: 11px;
-  color: rgba(240, 240, 240, 0.45);
+  color: rgba(250, 204, 21, 0.52);
 }
 
 @media (max-width: 900px) {
@@ -3004,7 +3010,7 @@ button.primary:hover,
     padding: 28px 24px;
     gap: 24px;
     border-right: none;
-    border-bottom: 1px solid rgba(240, 240, 240, 0.14);
+    border-bottom: 1px solid rgba(250, 204, 21, 0.18);
   }
   .login-orbital {
     display: none;
@@ -3030,6 +3036,7 @@ button.primary:hover,
     gap: 4px;
   }
 }
+
 
 
 

@@ -1642,43 +1642,43 @@ textarea.code-area {
   justify-content: center;
   gap: 4px;
   padding: 16px 18px;
-  border-radius: 12px;
-  border: 1px solid rgba(15, 123, 86, 0.35);
-  background: linear-gradient(155deg, rgba(15, 123, 86, 0.08), #FAF8F4);
+  border-radius: 0px;
+  border: 1px solid rgba(250, 204, 21, 0.42);
+  background: linear-gradient(155deg, rgba(250, 204, 21, 0.08), #161616);
 }
 .direct-f0-box.warn {
-  border-color: rgba(200, 75, 31, 0.35);
-  background: linear-gradient(155deg, rgba(200, 75, 31, 0.08), #FAF8F4);
+  border-color: rgba(251, 146, 60, 0.45);
+  background: linear-gradient(155deg, rgba(251, 146, 60, 0.08), #161616);
 }
 .direct-f0-label {
   font-size: 11px;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: var(--muted);
+  color: rgba(250, 204, 21, 0.65);
 }
 .direct-f0-value {
   font-size: 32px;
   line-height: 1.1;
   font-weight: 700;
-  color: var(--text);
+  color: #FDE047;
 }
 .direct-f0-value small {
   font-size: 15px;
   font-weight: 500;
-  color: var(--muted);
+  color: rgba(250, 204, 21, 0.72);
 }
 .direct-f0-source {
   font-size: 12px;
-  color: #0F7B56;
-  font-weight: 550;
+  color: #34d399;
+  font-weight: 600;
 }
 .direct-f0-box.warn .direct-f0-source {
-  color: #A83B15;
+  color: #fb923c;
 }
 .direct-param-chips {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 8px;
+  gap: 6px;
 }
 .direct-chip {
   display: flex;
@@ -1686,29 +1686,29 @@ textarea.code-area {
   justify-content: center;
   gap: 2px;
   padding: 9px 11px;
-  border-radius: 9px;
-  border: 1px solid var(--line);
-  background: #FAF8F4;
+  border-radius: 0px;
+  border: 1px solid rgba(250, 204, 21, 0.16);
+  background: #161616;
   min-width: 0;
 }
 .direct-chip small {
   font-size: 11px;
-  color: var(--muted);
+  color: rgba(250, 204, 21, 0.65);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .direct-chip small em {
   font-style: normal;
-  color: var(--muted);
+  color: rgba(250, 204, 21, 0.52);
 }
 .direct-chip small em.from-img {
-  color: #0F7B56;
+  color: #34d399;
   font-weight: 600;
 }
 .direct-chip b {
   font-size: 13px;
-  color: var(--text);
+  color: #FACC15;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
