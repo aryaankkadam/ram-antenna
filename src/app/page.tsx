@@ -43,6 +43,7 @@ import type { LinkTarget } from "@/lib/bridgeClient";
 import { removeObsoleteCaches } from "@/lib/siteCache";
 import { Analyzer } from "@/components/Analyzer";
 import { type AuthSession, LoginPage, readAuthSession, saveAuthSession } from "@/components/LoginPage";
+import { signOutFirebase } from "@/lib/firebase";
 import { DropMenu, Modal, PageHeading, saveCanvas, saveSvg, SelectField } from "@/components/ui";
 import { simulateDesign } from "@/lib/antenna";
 import {
@@ -620,6 +621,7 @@ export default function Home() {
         link={showLinks}
         clear={showCaches}
         onSignOut={() => {
+          void signOutFirebase();
           saveAuthSession(null);
           window.dispatchEvent(new Event("ram:auth"));
         }}
@@ -647,6 +649,10 @@ export default function Home() {
       )}
 
       <main className="shell page" key="workspace">
+        <div className="musign-ed-bar">
+          <span>(01) RAM ANTENNA / {tab.toUpperCase()}</span>
+          <span>FULL-WAVE EM STUDIO · {auth.provider === "google" ? `GOOGLE: ${auth.email}` : auth.name.toUpperCase()}</span>
+        </div>
         {(tab === "studio" || tab === "designer") && (
           <>
             <div className="page-heading studio-heading">
@@ -838,6 +844,23 @@ export default function Home() {
           </>
         )}
       </main>
+      <footer className="musign-footer">
+        <div className="musign-ft-row">
+          <span>© 2026 RAM ANTENNA®</span>
+          <span>STUDIO · ANALYZER · DESIGNER · MATLAB</span>
+          <span>AP-S ELECTROMAGNETICS</span>
+          <button
+            type="button"
+            className="musign-top-btn"
+            onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+          >
+            BACK TO TOP ↑
+          </button>
+        </div>
+        <div className="musign-ft-wm" aria-hidden="true">
+          RAM ANTENNA®
+        </div>
+      </footer>
       <AiDock
         open={assistant}
         close={() => setAssistant(false)}

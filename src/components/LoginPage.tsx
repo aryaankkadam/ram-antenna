@@ -1,13 +1,17 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { ArrowRight, ArrowUpRight, Lock, Mail, Radio, ShieldCheck, User } from "lucide-react";
+import { ArrowRight, ArrowUpRight, ExternalLink, Lock, Mail, ShieldCheck, User } from "lucide-react";
+import { signInWithGoogle } from "@/lib/firebase";
 
 export interface AuthSession {
   name: string;
   email: string;
   role: string;
   isGuest: boolean;
+  provider?: "google" | "local" | "guest";
+  photoURL?: string;
+  uid?: string;
   signedInAt: string;
 }
 
@@ -38,6 +42,29 @@ export function saveAuthSession(session: AuthSession | null): void {
   } catch {}
 }
 
+function GoogleMark() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="#4285F4"
+        d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+      />
+    </svg>
+  );
+}
+
 interface Props {
   onSuccess: (session: AuthSession) => void;
 }
@@ -49,6 +76,49 @@ export function LoginPage({ onSuccess }: Props) {
   const [password, setPassword] = useState("");
   const [role, setRole] = useState("RF Engineer");
   const [error, setError] = useState("");
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const [popupFallbackUrl, setPopupFallbackUrl] = useState("");
+
+  const handleGoogleSignIn = async () => {
+    setError("");
+    setPopupFallbackUrl("");
+    setGoogleBusy(true);
+    try {
+      const user = await signInWithGoogle();
+      const session: AuthSession = {
+        name: user.displayName || user.email?.split("@")[0] || "RF Engineer",
+        email: user.email || "",
+        role: "Google Verified",
+        isGuest: false,
+        provider: "google",
+        photoURL: user.photoURL || undefined,
+        uid: user.uid,
+        signedInAt: new Date().toISOString(),
+      };
+      saveAuthSession(session);
+      onSuccess(session);
+    } catch (err: unknown) {
+      const code = (err as { code?: string })?.code || "";
+      const msg = err instanceof Error ? err.message : "Google Sign-In failed.";
+      if (
+        code === "auth/popup-blocked" ||
+        code === "auth/popup-closed-by-user" ||
+        code === "auth/cancelled-popup-request" ||
+        code === "auth/unauthorized-domain"
+      ) {
+        setPopupFallbackUrl(typeof window !== "undefined" ? window.location.href : "");
+        setError(
+          code === "auth/unauthorized-domain"
+            ? "Domain authorization is propagating (takes ~60s). Try again or open in a standalone browser tab."
+            : "Popup was blocked or closed. Allow popups or open in a browser tab to complete Google Sign-In.",
+        );
+      } else {
+        setError(msg);
+      }
+    } finally {
+      setGoogleBusy(false);
+    }
+  };
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -68,6 +138,7 @@ export function LoginPage({ onSuccess }: Props) {
       email: cleanEmail,
       role,
       isGuest: false,
+      provider: "local",
       signedInAt: new Date().toISOString(),
     };
     saveAuthSession(session);
@@ -80,6 +151,7 @@ export function LoginPage({ onSuccess }: Props) {
       email: "guest@ram-antenna.lab",
       role: "Guest Access",
       isGuest: true,
+      provider: "guest",
       signedInAt: new Date().toISOString(),
     };
     saveAuthSession(session);
@@ -88,31 +160,47 @@ export function LoginPage({ onSuccess }: Props) {
 
   return (
     <div className="login-shell">
-      {/* Left Column: Musign-style Obsidian Editorial Showcase */}
+      {/* Left Column: Musign.net/en/project Dark Cosmic Editorial Showcase */}
       <aside className="login-editorial">
         <div className="login-ed-top">
           <div className="login-brand">
-            <span className="login-brand-mark">
-              <Radio size={18} />
-            </span>
-            <span className="login-brand-name">RAM ANTENNA</span>
-            <span className="login-brand-tag">AP-S · LAB 01</span>
+            <span className="login-brand-mark">r</span>
+            <div>
+              <span className="login-brand-name">RAM ANTENNA®</span>
+              <span className="login-brand-tag">AP-S · ELECTROMAGNETIC LAB</span>
+            </div>
           </div>
-          <span className="login-index mono">SELECTED WORK / 2026</span>
+          <span className="login-index mono">PROJECTS / 2026</span>
+        </div>
+
+        <div className="login-orbital" aria-hidden="true">
+          <svg viewBox="0 0 220 220" className="login-orbital-ring">
+            <circle cx="110" cy="110" r="102" fill="none" stroke="rgba(240,240,240,0.22)" strokeWidth="1" />
+            <circle
+              cx="110"
+              cy="110"
+              r="74"
+              fill="none"
+              stroke="rgba(240,240,240,0.10)"
+              strokeDasharray="3 6"
+              strokeWidth="1"
+            />
+          </svg>
+          <span className="login-orbital-glyph">RA</span>
         </div>
 
         <div className="login-ed-hero">
-          <p className="login-kicker mono">01 — ELECTROMAGNETIC INTELLIGENCE</p>
+          <p className="login-kicker mono">(01) SELECTED WORK — FULL-WAVE EM STUDIO</p>
           <h1>
-            Precision RF
+            A short list of
             <br />
-            Design &amp; Full-Wave
+            precision RF work,
             <br />
-            <span>EM Analyzer.</span>
+            <span>told in S-parameters.</span>
           </h1>
           <p className="login-lead">
             Upload antenna plots, CST files, PDFs, or Touchstone sweeps for instant resonant frequency detection,
-            multi-port S-parameters, 3D radiation patterns, and direct MATLAB verification.
+            radiation patterns, and direct MATLAB verification.
           </p>
         </div>
 
@@ -135,17 +223,44 @@ export function LoginPage({ onSuccess }: Props) {
         </div>
       </aside>
 
-      {/* Right Column: Crisp Pure-White Architectural Sign-In */}
+      {/* Right Column: Musign High-Contrast Auth Pane */}
       <main className="login-form-pane">
         <div className="login-card">
           <div className="login-card-head">
-            <span className="mono login-step">ACCESS / WORKSPACE</span>
-            <h2>{mode === "signin" ? "Sign in to Studio" : "Create Engineer Profile"}</h2>
+            <span className="mono login-step">(02) ACCESS / WORKSPACE</span>
+            <h2>{mode === "signin" ? "Enter RF Studio" : "Create Engineer Profile"}</h2>
             <p>
               {mode === "signin"
-                ? "Enter your workspace credentials or continue directly as a guest."
-                : "Set up your local RF engineering profile to save projects and sweeps."}
+                ? "Sign in with Google via Firebase Auth or continue directly."
+                : "Set up your RF engineering profile to save projects and sweeps."}
             </p>
+          </div>
+
+          <button
+            type="button"
+            className="login-google-btn"
+            onClick={handleGoogleSignIn}
+            disabled={googleBusy}
+          >
+            <GoogleMark />
+            <span>{googleBusy ? "Connecting to Google..." : "Continue with Google"}</span>
+            <ArrowUpRight size={16} />
+          </button>
+
+          {popupFallbackUrl && (
+            <a
+              href={popupFallbackUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="login-browser-fallback"
+            >
+              <ExternalLink size={14} />
+              <span>Open in Browser to Sign In</span>
+            </a>
+          )}
+
+          <div className="login-divider">
+            <span>OR USE EMAIL</span>
           </div>
 
           <div className="login-mode-tabs" role="tablist">
@@ -239,14 +354,10 @@ export function LoginPage({ onSuccess }: Props) {
             )}
 
             <button type="submit" className="login-submit">
-              <span>{mode === "signin" ? "Sign In to Workspace" : "Create & Enter Studio"}</span>
+              <span>{mode === "signin" ? "Sign In with Email" : "Create & Enter Studio"}</span>
               <ArrowRight size={17} />
             </button>
           </form>
-
-          <div className="login-divider">
-            <span>OR</span>
-          </div>
 
           <button type="button" className="login-guest" onClick={enterAsGuest}>
             <span>Continue as Guest</span>
@@ -255,7 +366,7 @@ export function LoginPage({ onSuccess }: Props) {
 
           <p className="login-foot-note">
             <ShieldCheck size={14} />
-            <span>Session stays local in your browser — zero external tracking.</span>
+            <span>Powered by Firebase Authentication · carbon-loader-r3zd3</span>
           </p>
         </div>
       </main>
