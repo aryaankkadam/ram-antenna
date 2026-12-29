@@ -70,6 +70,7 @@ interface Props {
   onWorkspace: (s: WorkspaceUpload) => void;
   onDesign: (d: Design) => void;
   onTool: (tool: Tool, script?: string, project?: File) => void;
+  onMatlabScript?: (script: string) => void;
   onModels: () => void;
   notify: (message: string, error?: boolean) => void;
 }
@@ -134,6 +135,7 @@ export function Analyzer({
   onWorkspace,
   onDesign,
   onTool,
+  onMatlabScript,
   onModels,
   notify,
 }: Props) {
@@ -494,6 +496,7 @@ Solver.FrequencyRange "3.5", "6.2"
                 report={active.report}
                 onDesign={onDesign}
                 onTool={onTool}
+                onMatlabScript={onMatlabScript}
                 onModels={onModels}
                 notify={notify}
               />

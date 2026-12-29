@@ -17,11 +17,14 @@ import {
 import {
   buildAntennaToolboxScript,
   buildMatlabFromCST,
+  buildMatlabVerifyScript,
   type LinkTarget,
   type RunResult,
 } from "@/lib/bridgeClient";
+import { buildSweepFromPrediction, predictWithTrainedModel } from "@/lib/modelTrainer";
+import { buildPrototypeSpec } from "@/lib/prototype";
+import { fieldCut } from "@/lib/radiation";
 import { downloadText, ghz, materialOf, type Design, type Results } from "@/lib/studio";
-import { plotScript } from "@/lib/exports";
 import { FarfieldFigure, MatlabWindow, SParamFigure } from "./CSTFigures";
 import { ConnectionCard, SolverMark } from "./SolverLink";
 import { DropMenu, Modal, SelectField } from "./ui";
@@ -31,19 +34,107 @@ type BaseProps = { desktop: Desktop; open: (s: LinkTarget) => void; design: Desi
 export type CSTSource = { path: string; file?: File };
 type MatlabProps = BaseProps & { sourceCode?: string; setScript: (s: string) => void; workDir?: string };
 
+function buildModelMatlabScript(design: Design, result: Results): string {
+  const pred = predictWithTrainedModel(design);
+  const spec = buildPrototypeSpec(design, result);
+  const sweep = buildSweepFromPrediction(design.frequencyGhz, {
+    s11Db: pred.s11Db,
+    s12Db: pred.s12Db,
+    s21Db: pred.s21Db,
+    s22Db: pred.s22Db,
+    bandwidthGhz: pred.bandwidthGhz,
+    gainDbi: pred.gainDbi,
+    efficiency: pred.efficiency,
+  });
+  const stride = Math.max(1, Math.floor(sweep.length / 80));
+  const sampled = sweep.filter((_, i) => i % stride === 0 || i === sweep.length - 1);
+  const eCut = fieldCut(result.profile, 0).map((p) => Number(p.db.toFixed(2)));
+  const hCut = fieldCut(result.profile, 90).map((p) => Number(p.db.toFixed(2)));
+  const mat = materialOf(design.substrate);
+  return buildMatlabVerifyScript({
+    fileName: design.name || `${design.antennaType}_${design.frequencyGhz}GHz`,
+    antennaType: design.antennaType,
+    f0Ghz: design.frequencyGhz,
+    er: design.dielectric,
+    tanDelta: mat.loss,
+    hMm: design.thicknessMm,
+    patchW: spec.patchW,
+    patchL: spec.patchL,
+    groundW: spec.groundW,
+    groundL: spec.groundL,
+    feedWidth50Mm: spec.feedWidth50Mm,
+    insetDepthMm: spec.insetDepthMm,
+    lambda0Mm: spec.lambda0Mm,
+    lambdaGMm: spec.lambdaGMm,
+    predS11Db: pred.s11Db,
+    predS12Db: pred.s12Db,
+    predS21Db: pred.s21Db,
+    predS22Db: pred.s22Db,
+    predVswr: pred.vswr,
+    predVswr2: pred.vswr2,
+    predBw10Mhz: pred.bandwidthGhz * 1000,
+    predBw6Mhz: pred.bw6DbGhz * 1000,
+    fLowGhz: pred.fLowGhz,
+    fHighGhz: pred.fHighGhz,
+    fractionalBwPct: pred.fractionalBwPct,
+    gammaMag: pred.gammaMag,
+    mismatchLossDb: pred.radiation.mismatchLossDb,
+    refPowerPct: pred.reflectedPowerPct,
+    acceptedPowerPct: pred.acceptedPowerPct,
+    predGainDbi: pred.gainDbi,
+    predRealizedGainDbi: pred.realizedGainDbi,
+    predDirDbi: pred.directivityDbi,
+    radEffPct: pred.radiation.radEfficiencyPct,
+    totEffPct: pred.radiation.totalEfficiencyPct,
+    predHpbwE: pred.hpbwEDeg,
+    predHpbwH: pred.hpbwHDeg,
+    frontBackDb: pred.frontBackDb,
+    sideLobeDb: pred.sideLobeDb,
+    axialRatioDb: pred.radiation.axialRatioDb,
+    xpdDb: pred.radiation.xpdDb,
+    effectiveApertureCm2: pred.radiation.effectiveApertureCm2,
+    farFieldFraunhoferM: pred.radiation.farFieldFraunhoferM,
+    nearFieldReactiveCm: pred.radiation.nearFieldReactiveCm,
+    rRadOhm: pred.radiation.rRadOhm,
+    rLossOhm: pred.radiation.rLossOhm,
+    qRad: pred.radiation.qRad,
+    qDiel: pred.radiation.qDiel,
+    qCond: pred.radiation.qCond,
+    qSw: pred.radiation.qSw,
+    qTotal: pred.radiation.qTotal,
+    freqsGhz: sampled.map((p) => p.freq),
+    s11Curve: sampled.map((p) => p.s11),
+    s12Curve: sampled.map((p) => p.s12),
+    s21Curve: sampled.map((p) => p.s21),
+    s22Curve: sampled.map((p) => p.s22),
+    vswrCurve: sampled.map((p) => p.vswr),
+    gainCurve: sampled.map((p) => p.gain),
+    radEffCurve: sampled.map((p) => p.radEff),
+    totEffCurve: sampled.map((p) => p.totEff),
+    eCutDb: eCut,
+    hCutDb: hCut,
+    isMeasured: false,
+    sourceLabel: pred.inRealDomain
+      ? "Real CST+openEMS ML v4 (f0/BW) + analytical EM (S12/radiation)"
+      : "Analytical EM (outside patch dataset domain)",
+  });
+}
+
 export function MatlabPanel({ desktop, open, design, result, sourceCode, setScript, workDir }: MatlabProps) {
   const device = desktop.devices.matlab;
   const running = device.phase === "running";
-  const preview = plotScript(result, "matlab");
+  const mat = materialOf(design.substrate);
+  const fullModelScript = buildModelMatlabScript(design, result);
   const template = buildAntennaToolboxScript(
     design.frequencyGhz,
     design.dielectric,
     design.thicknessMm,
     result.patch.L,
     result.patch.W,
-    materialOf(design.substrate).loss,
+    mat.loss,
   );
-  const script = sourceCode ?? preview;
+  const script = sourceCode ?? fullModelScript;
+  const isResultScript = script.includes("Ram Antenna - Full Result & Radiation Script for MATLAB");
   const output = device.output?.submittedScript === script ? device.output : null;
   const [error, setError] = useState("");
   const [confirm, setConfirm] = useState(false);
@@ -66,11 +157,11 @@ export function MatlabPanel({ desktop, open, design, result, sourceCode, setScri
               className="btn small-btn"
               disabled={running}
               onClick={() => {
-                setScript(preview);
+                setScript(fullModelScript);
                 setError("");
               }}
             >
-              Studio plots
+              Result script
             </button>
             <button
               className="btn small-btn"
@@ -111,10 +202,10 @@ export function MatlabPanel({ desktop, open, design, result, sourceCode, setScri
           </div>
         </div>
         <p className="form-note">
-          {script === preview
-            ? `Studio plots reproduce the ${ghz(design.frequencyGhz)} GHz analytical estimate in MATLAB. Use Patch solver for a separate Antenna Toolbox calculation.`
+          {isResultScript
+            ? "Synced with your website result · Outputs exact S11, S12, S21, S22, VSWR, Gain, Directivity, Efficiency, HPBW, F/B, SLL, Q-factors, E/H polar cuts & 3D radiation pattern (plus Antenna Toolbox MoM check when installed)."
             : script === template
-              ? `Antenna Toolbox · Single rectangular patch element at ${ghz(design.frequencyGhz)} GHz. This is not an array or cross-shaped model.`
+              ? `Standalone Antenna Toolbox MoM calculation for a single rectangular patch element at ${ghz(design.frequencyGhz)} GHz.`
               : "Custom script · Review every command before running it on your paired computer."}
         </p>
         <textarea
@@ -136,7 +227,7 @@ export function MatlabPanel({ desktop, open, design, result, sourceCode, setScri
             className="btn accent"
             type="button"
             disabled={!device.connection || isBusy(device) || !script.trim()}
-            onClick={() => (script === preview || script === template ? run() : setConfirm(true))}
+            onClick={() => (isResultScript || script === template ? run() : setConfirm(true))}
           >
             {running ? <Loader2 className="spinning" /> : <Play />}
             {running ? "Running…" : "Run Script"}
@@ -144,7 +235,7 @@ export function MatlabPanel({ desktop, open, design, result, sourceCode, setScri
           <button
             className="btn"
             disabled={!script.trim()}
-            onClick={() => downloadText("novaa_script.m", script)}
+            onClick={() => downloadText("ram_antenna_result.m", script)}
           >
             <Download />
             Save .m
@@ -580,7 +671,7 @@ export function DesktopRunMenu({ desktop, design, result, dirty, openTool }: Qui
             result.patch.W,
             materialOf(design.substrate).loss,
           )
-        : plotScript(result, "matlab");
+        : buildModelMatlabScript(design, result);
       openTool("matlab", script);
       void desktop.run("matlab", { code: script, timeoutSec: 590 });
     }

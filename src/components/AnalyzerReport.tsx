@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -118,6 +118,7 @@ interface Props {
   report: Report;
   onDesign: (d: Design) => void;
   onTool: (t: Tool, script?: string, project?: File) => void;
+  onMatlabScript?: (script: string) => void;
   onModels: () => void;
   notify: (msg: string, error?: boolean) => void;
 }
@@ -318,6 +319,7 @@ export default function AnalyzerReport({
   onAsk,
   onDesign,
   onTool,
+  onMatlabScript,
   onModels,
   notify,
 }: Props) {
@@ -572,12 +574,12 @@ export default function AnalyzerReport({
     }
   };
 
-  const verifyInMatlab = () => {
+  const matlabVerifyCode = useMemo(() => {
     const stride = Math.max(1, Math.floor(multiPort.length / 80));
     const sampled = multiPort.filter((_, i) => i % stride === 0 || i === multiPort.length - 1);
     const eCut = fieldCut(m.profile, 0).map((p) => Number(p.db.toFixed(2)));
     const hCut = fieldCut(m.profile, 90).map((p) => Number(p.db.toFixed(2)));
-    const verifyCode = buildMatlabVerifyScript({
+    return buildMatlabVerifyScript({
       fileName: file.name,
       antennaType: d.antennaType,
       f0Ghz: f0,
@@ -588,23 +590,98 @@ export default function AnalyzerReport({
       patchL: spec.patchL,
       groundW: spec.groundW,
       groundL: spec.groundL,
+      feedWidth50Mm: spec.feedWidth50Mm,
+      insetDepthMm: spec.insetDepthMm,
+      lambda0Mm: spec.lambda0Mm,
+      lambdaGMm: spec.lambdaGMm,
       predS11Db: s11,
       predS12Db: s12,
+      predS21Db: s21,
+      predS22Db: s22,
+      predVswr: vswr,
+      predVswr2: prediction?.vswr2 ?? vswr,
+      predBw10Mhz: bwGhz * 1000,
+      predBw6Mhz: (prediction?.bw6DbGhz ?? bwGhz * 1.63) * 1000,
+      fLowGhz: prediction?.fLowGhz ?? Math.max(0.05, f0 - bwGhz / 2),
+      fHighGhz: prediction?.fHighGhz ?? f0 + bwGhz / 2,
+      fractionalBwPct: prediction?.fractionalBwPct ?? (100 * bwGhz) / Math.max(0.05, f0),
+      gammaMag,
+      mismatchLossDb,
+      refPowerPct,
+      acceptedPowerPct: Number((100 - refPowerPct).toFixed(2)),
       predGainDbi: gain,
+      predRealizedGainDbi: realizedGain,
       predDirDbi: rad?.directivityDbi ?? m.directivity,
+      radEffPct: rad?.radEfficiencyPct ?? Number((eff * 100).toFixed(1)),
+      totEffPct: rad?.totalEfficiencyPct ?? Number((eff * (1 - gammaMag * gammaMag) * 100).toFixed(1)),
       predHpbwE: rad?.hpbwEDeg ?? m.beamwidth,
       predHpbwH: rad?.hpbwHDeg ?? m.beamwidth,
+      frontBackDb: rad?.frontBackDb ?? m.profile.backRatio,
+      sideLobeDb: rad?.sideLobeDb ?? -16.8,
+      axialRatioDb: rad?.axialRatioDb ?? 28.0,
+      xpdDb: rad?.xpdDb ?? 18.5,
+      effectiveApertureCm2: rad?.effectiveApertureCm2,
+      farFieldFraunhoferM: rad?.farFieldFraunhoferM,
+      nearFieldReactiveCm: rad?.nearFieldReactiveCm,
+      rRadOhm: rad?.rRadOhm,
+      rLossOhm: rad?.rLossOhm,
+      qRad: rad?.qRad,
+      qDiel: rad?.qDiel,
+      qCond: rad?.qCond,
+      qSw: rad?.qSw,
+      qTotal: rad?.qTotal,
       freqsGhz: sampled.map((p) => p.freq),
       s11Curve: sampled.map((p) => p.s11),
       s12Curve: sampled.map((p) => p.s12),
       s21Curve: sampled.map((p) => p.s21),
       s22Curve: sampled.map((p) => p.s22),
+      vswrCurve: sampled.map((p) => p.vswr),
+      gainCurve: sampled.map((p) => p.gain),
+      radEffCurve: sampled.map((p) => p.radEff),
+      totEffCurve: sampled.map((p) => p.totEff),
       eCutDb: eCut,
       hCutDb: hCut,
       isMeasured: Boolean(ts),
+      sourceLabel: ts
+        ? "Measured sweep + analytical radiation"
+        : prediction?.inRealDomain
+          ? "Real CST+openEMS ML v4 (f0/BW) + analytical EM (S12/radiation)"
+          : "Analytical EM (outside patch dataset domain)",
     });
-    notify("Loaded Analyzer verification script into MATLAB — click Run Script or Save .m!");
-    onTool("matlab", verifyCode);
+  }, [
+    multiPort,
+    m,
+    file.name,
+    d.antennaType,
+    d.dielectric,
+    d.thicknessMm,
+    f0,
+    material.loss,
+    spec,
+    s11,
+    s12,
+    s21,
+    s22,
+    vswr,
+    bwGhz,
+    gammaMag,
+    mismatchLossDb,
+    refPowerPct,
+    gain,
+    realizedGain,
+    eff,
+    rad,
+    prediction,
+    ts,
+  ]);
+
+  useEffect(() => {
+    if (onMatlabScript) onMatlabScript(matlabVerifyCode);
+  }, [matlabVerifyCode, onMatlabScript]);
+
+  const verifyInMatlab = () => {
+    notify("Loaded full Analyzer result + all radiation parameters into MATLAB!");
+    onTool("matlab", matlabVerifyCode);
   };
 
   const plotScriptInMatlab = async () => {

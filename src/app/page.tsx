@@ -662,6 +662,7 @@ export default function Home() {
             onWorkspace={setUploads}
             onDesign={fromAnalyzer}
             onTool={openIntegration}
+            onMatlabScript={setSeedScript}
             onModels={() => go("models")}
             notify={notify}
           />
