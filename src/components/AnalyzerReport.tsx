@@ -356,6 +356,8 @@ export default function AnalyzerReport({
   const [dimW, setDimW] = useState(String(extracted?.detectedPatchW ?? 37.3));
   const [dimL, setDimL] = useState(String(extracted?.detectedPatchL ?? 28.8));
   const [freqInput, setFreqInput] = useState(String(r.detectedFreq));
+  const [axisMinIn, setAxisMinIn] = useState(String(initialOcr?.axisMinGhz ?? 1));
+  const [axisMaxIn, setAxisMaxIn] = useState(String(initialOcr?.axisMaxGhz ?? 6));
 
   const { design: d, touchstone: ts } = r;
   const m = useMemo(() => r.model ?? simulateDesign(d), [r.model, d]);
@@ -775,43 +777,63 @@ export default function AnalyzerReport({
           </div>
         </div>
 
-        {/* Front-and-center Direct Result: f0 + all key parameters immediately without typing */}
+        {/* Front-and-center Direct Result: genuine f0 + parameters (never fabricate 2.45 GHz!) */}
         <div className="direct-scan-grid">
-          <div className={`direct-f0-box ${freqExtracted ? "ok" : "warn"}`}>
+          <div className={`direct-f0-box ${freqExtracted || ts ? "ok" : "warn"}`}>
             <span className="direct-f0-label">Resonant Frequency (f0)</span>
             <strong className="direct-f0-value mono">
-              {ghz(f0)}
-              <small> GHz</small>
+              {freqExtracted || ts ? (
+                <>
+                  {ghz(f0)}
+                  <small> GHz</small>
+                </>
+              ) : (
+                <>
+                  —<small> not detected</small>
+                </>
+              )}
             </strong>
             <span className="direct-f0-source">
-              {freqExtracted ? fMeta.label : "Estimated — no freq label visible in image"}
+              {freqExtracted || ts ? fMeta.label : "No f0, X-axis ticks, or W×L found in image"}
             </span>
           </div>
           <div className="direct-param-chips">
-            {[
-              { k: "S11 (Port 1)", v: `${db(s11)} dB`, from: ts ? "Measured" : isFromFile("s11Db") ? "Image" : undefined },
-              { k: "S12 / Iso.", v: `${db(s12)} dB`, from: ts?.points[0]?.s12 !== undefined ? "Measured" : isFromFile("s12Db") ? "Image" : undefined },
-              { k: "S21 / S22", v: `${db(s21)} / ${db(s22)} dB`, from: undefined },
-              { k: "VSWR", v: `${vswr ? vswr.toFixed(2) : "—"}:1`, from: ts ? "Measured" : undefined },
-              { k: "−10 dB BW", v: `${ts?.partialBand ? "≥ " : ""}${Number((bwGhz * 1000).toFixed(1))} MHz`, from: ts ? "Measured" : isFromFile("bandwidthGhz") ? "Image" : undefined },
-              { k: "Fractional BW", v: `${((bwGhz / Math.max(0.05, f0)) * 100).toFixed(2)}%`, from: undefined },
-              { k: "Peak Gain", v: `${gain.toFixed(2)} dBi`, from: isFromFile("gainDbi") ? "Image" : undefined },
-              { k: "Realized Gain", v: `${realizedGain.toFixed(2)} dBi`, from: undefined },
-              { k: "Directivity", v: `${(rad?.directivityDbi ?? m.directivity).toFixed(2)} dBi`, from: isFromFile("directivityDbi") ? "Image" : undefined },
-              { k: "Rad / Tot Eff", v: `${(eff * 100).toFixed(1)}% / ${(rad?.totalEfficiencyPct ?? eff * (1 - gammaMag * gammaMag) * 100).toFixed(1)}%`, from: isFromFile("efficiencyPct") ? "Image" : undefined },
-              { k: "|Γ| / Mismatch", v: `${gammaMag.toFixed(3)} / ${mismatchLossDb.toFixed(2)} dB`, from: undefined },
-              { k: "Accepted Pwr", v: `${(100 - refPowerPct).toFixed(1)}% (${refPowerPct.toFixed(1)}% refl.)`, from: undefined },
-              { k: "HPBW (E / H)", v: `${rad?.hpbwEDeg ?? m.beamwidth}° / ${rad?.hpbwHDeg ?? m.beamwidth}°`, from: isFromFile("beamwidthDeg") ? "Image" : undefined },
-              { k: "F/B · SLL", v: `${(rad?.frontBackDb ?? m.profile.backRatio).toFixed(1)} / ${(rad?.sideLobeDb ?? -16.8).toFixed(1)} dB`, from: undefined },
-              { k: "R_rad / Q_tot", v: `${(rad?.rRadOhm ?? 142).toFixed(0)} Ω · Q ${(rad?.qTotal ?? 38).toFixed(1)}`, from: undefined },
-              { k: "Far-Field R_ff", v: `${(rad?.farFieldFraunhoferM ?? 0.08).toFixed(2)} m · A_eff ${(rad?.effectiveApertureCm2 ?? 12.4).toFixed(1)} cm²`, from: undefined },
-              { k: "Radiator W × L", v: `${extracted?.detectedPatchW ?? spec.patchW} × ${extracted?.detectedPatchL ?? spec.patchL} mm`, from: extracted?.detectedPatchW && extracted?.detectedPatchL ? "Image" : "Generated" },
-              { k: "Substrate", v: `${d.substrate} (εr ${d.dielectric}, ${d.thicknessMm} mm)`, from: undefined },
-            ].map((p) => (
+            {(freqExtracted || ts
+              ? [
+                  { k: "S11 (Port 1)", v: `${db(s11)} dB`, from: ts ? "Measured" : isFromFile("s11Db") ? "Image" : undefined },
+                  { k: "S12 / Iso.", v: `${db(s12)} dB`, from: ts?.points[0]?.s12 !== undefined ? "Measured" : isFromFile("s12Db") ? "Image" : undefined },
+                  { k: "S21 / S22", v: `${db(s21)} / ${db(s22)} dB`, from: undefined },
+                  { k: "VSWR", v: `${vswr ? vswr.toFixed(2) : "—"}:1`, from: ts ? "Measured" : undefined },
+                  { k: "−10 dB BW", v: `${ts?.partialBand ? "≥ " : ""}${Number((bwGhz * 1000).toFixed(1))} MHz`, from: ts ? "Measured" : isFromFile("bandwidthGhz") ? "Image" : undefined },
+                  { k: "Fractional BW", v: `${((bwGhz / Math.max(0.05, f0)) * 100).toFixed(2)}%`, from: undefined },
+                  { k: "Peak Gain", v: `${gain.toFixed(2)} dBi`, from: isFromFile("gainDbi") ? "Image" : undefined },
+                  { k: "Realized Gain", v: `${realizedGain.toFixed(2)} dBi`, from: undefined },
+                  { k: "Directivity", v: `${(rad?.directivityDbi ?? m.directivity).toFixed(2)} dBi`, from: isFromFile("directivityDbi") ? "Image" : undefined },
+                  { k: "Rad / Tot Eff", v: `${(eff * 100).toFixed(1)}% / ${(rad?.totalEfficiencyPct ?? eff * (1 - gammaMag * gammaMag) * 100).toFixed(1)}%`, from: isFromFile("efficiencyPct") ? "Image" : undefined },
+                  { k: "|Γ| / Mismatch", v: `${gammaMag.toFixed(3)} / ${mismatchLossDb.toFixed(2)} dB`, from: undefined },
+                  { k: "Accepted Pwr", v: `${(100 - refPowerPct).toFixed(1)}% (${refPowerPct.toFixed(1)}% refl.)`, from: undefined },
+                  { k: "HPBW (E / H)", v: `${rad?.hpbwEDeg ?? m.beamwidth}° / ${rad?.hpbwHDeg ?? m.beamwidth}°`, from: isFromFile("beamwidthDeg") ? "Image" : undefined },
+                  { k: "F/B · SLL", v: `${(rad?.frontBackDb ?? m.profile.backRatio).toFixed(1)} / ${(rad?.sideLobeDb ?? -16.8).toFixed(1)} dB`, from: undefined },
+                  { k: "R_rad / Q_tot", v: `${(rad?.rRadOhm ?? 142).toFixed(0)} Ω · Q ${(rad?.qTotal ?? 38).toFixed(1)}`, from: undefined },
+                  { k: "Far-Field R_ff", v: `${(rad?.farFieldFraunhoferM ?? 0.08).toFixed(2)} m · A_eff ${(rad?.effectiveApertureCm2 ?? 12.4).toFixed(1)} cm²`, from: undefined },
+                  { k: "Radiator W × L", v: `${extracted?.detectedPatchW ?? spec.patchW} × ${extracted?.detectedPatchL ?? spec.patchL} mm`, from: extracted?.detectedPatchW && extracted?.detectedPatchL ? "Image" : "Generated" },
+                  { k: "Substrate", v: `${d.substrate} (εr ${d.dielectric}, ${d.thicknessMm} mm)`, from: undefined },
+                ]
+              : [
+                  { k: "Image Type", v: extracted?.imageFeatures?.imageKindLabel || extracted?.fileKindLabel || "Image", from: "Pixels" },
+                  { k: "Plot Curve", v: plotTrace?.detected && plotTrace.xDipNorm !== undefined ? `${plotTrace.traceColor} dip @ ${(plotTrace.xDipNorm * 100).toFixed(1)}%` : "No S11 trace", from: plotTrace?.detected ? "Pixels" : undefined },
+                  { k: "Copper / PCB", v: extracted?.imageFeatures ? `${(extracted.imageFeatures.copperRatio * 100).toFixed(1)}% Cu · ${(extracted.imageFeatures.greenPcbRatio * 100).toFixed(1)}% PCB` : "—", from: "Pixels" },
+                  { k: "Symmetry X / Y", v: extracted?.imageFeatures ? `${(extracted.imageFeatures.symmetryX * 100).toFixed(0)}% / ${(extracted.imageFeatures.symmetryY * 100).toFixed(0)}%` : "—", from: "Pixels" },
+                  { k: "OCR Status", v: ocrResult ? (ocrResult.ok ? (ocrResult.text ? `${ocrResult.text.length} chars read` : "0 text found") : "Worker error") : "Not run", from: undefined },
+                  { k: "S11 / VSWR", v: isFromFile("s11Db") ? `${db(s11)} dB` : "— (need f0 or W×L)", from: isFromFile("s11Db") ? "Image" : undefined },
+                  { k: "Radiator W × L", v: extracted?.detectedPatchW && extracted?.detectedPatchL ? `${extracted.detectedPatchW} × ${extracted.detectedPatchL} mm` : "— (not in image)", from: extracted?.detectedPatchW ? "Image" : undefined },
+                  { k: "Topology", v: extracted?.detectedTopology || extracted?.imageFeatures?.suggestedTopology || "Unknown", from: extracted?.detectedTopology ? "Text" : undefined },
+                ]
+            ).map((p) => (
               <div className="direct-chip" key={p.k}>
                 <small>
                   {p.k}
-                  {p.from && <em className={p.from === "Image" || p.from === "Measured" ? "from-img" : ""}> · {p.from}</em>}
+                  {p.from && <em className={p.from === "Image" || p.from === "Measured" || p.from === "Pixels" ? "from-img" : ""}> · {p.from}</em>}
                 </small>
                 <b className="mono">{p.v}</b>
               </div>
@@ -820,13 +842,75 @@ export default function AnalyzerReport({
         </div>
 
         {freqSource === "unverified-default" && !ts && (
-          <div className="honest-alert">
-            <AlertTriangle size={16} />
-            <span>
-              Auto-scan completed, but no frequency text or X-axis ticks were readable in this image — showing full
-              auto-generated RF parameters &amp; prototype from visual cues. You can retry <b>Cloud Vision OCR</b>
-              {preview ? " / Rescan OCR" : ""} or click <b>Edit parameters</b> only if you want to adjust f0 or W×L.
-            </span>
+          <div className="honest-alert" style={{ flexDirection: "column", alignItems: "flex-start", gap: 10 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <AlertTriangle size={16} />
+              <span>
+                <b>Zero fabricated results:</b> This image has no readable <code>f0</code> label, X-axis scale, or{" "}
+                <code>W × L</code> dimensions{ocrResult && !ocrResult.ok ? ` (OCR: ${ocrResult.error})` : ""}.
+              </span>
+            </div>
+            {plotTrace?.detected && plotTrace.xDipNorm !== undefined && (
+              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+                <span style={{ fontSize: 12.5 }}>
+                  <b>Curve dip found at {(plotTrace.xDipNorm * 100).toFixed(1)}%</b> — enter X-axis GHz range to compute real f0:
+                </span>
+                <input
+                  type="number"
+                  step="0.1"
+                  aria-label="X-axis Min GHz"
+                  value={axisMinIn}
+                  onChange={(e) => setAxisMinIn(e.target.value)}
+                  style={{ width: 72, padding: "4px 8px" }}
+                />
+                <span>to</span>
+                <input
+                  type="number"
+                  step="0.1"
+                  aria-label="X-axis Max GHz"
+                  value={axisMaxIn}
+                  onChange={(e) => setAxisMaxIn(e.target.value)}
+                  style={{ width: 72, padding: "4px 8px" }}
+                />
+                <span>GHz</span>
+                <button
+                  type="button"
+                  className="btn accent small-btn"
+                  onClick={() => {
+                    const mn = Number(axisMinIn);
+                    const mx = Number(axisMaxIn);
+                    if (!Number.isFinite(mn) || !Number.isFinite(mx) || mx <= mn) {
+                      notify("Enter valid X-axis Min < Max GHz.", true);
+                      return;
+                    }
+                    const fEst = Number((mn + plotTrace.xDipNorm! * (mx - mn)).toFixed(3));
+                    const s11Est = plotTrace.yDipNorm !== undefined ? Number((-40 * plotTrace.yDipNorm).toFixed(2)) : undefined;
+                    setFreqInput(String(fEst));
+                    onUpdateDesign({ ...d, frequencyGhz: fEst }, "ocr-plot", undefined, s11Est ? { s11Db: s11Est } : undefined);
+                    notify(`Computed real f0 = ${fEst} GHz from digitized plot dip!`);
+                  }}
+                >
+                  Compute f0 from Curve
+                </button>
+              </div>
+            )}
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+              <button
+                type="button"
+                className="btn small-btn"
+                onClick={() => {
+                  setMode("dims");
+                  setShowManualInputs(true);
+                }}
+              >
+                Enter W × L (Real EM ML)
+              </button>
+              {preview && (
+                <button type="button" className="btn small-btn" onClick={handleBrowserOcr} disabled={ocrBusy}>
+                  {ocrBusy ? `Scanning OCR (${ocrPct}%)…` : "Rescan OCR"}
+                </button>
+              )}
+            </div>
           </div>
         )}
 

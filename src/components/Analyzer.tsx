@@ -488,8 +488,8 @@ export function Analyzer({
               const reading = await runBrowserOcr(file, (pct) =>
                 apply({ scanStage: `Reading image text & plot axes (OCR ${pct}%)…`, scanPct: Math.max(5, pct) }),
               );
+              ocrResult = reading;
               if (reading.ok) {
-                ocrResult = reading;
                 if (reading.detectedTopology && !vision) fileDesign.antennaType = reading.detectedTopology;
                 if (reading.detectedSubstrate && !vision) {
                   fileDesign.substrate = reading.detectedSubstrate;
