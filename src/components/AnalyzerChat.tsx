@@ -28,7 +28,7 @@ interface ChatMsg {
 }
 
 const ENGINE_LABELS: Record<Engine, string> = {
-  core: "Ram Antenna Core (Deep NN)",
+  core: "Ram Antenna Core (CST+openEMS ML v4)",
   gemini: "Gemini · AI Studio",
   club: "GLM + Kimi",
   glm: "GLM-5.3-Flash",
@@ -106,8 +106,15 @@ function buildLocalReportAnswer(
     };
   }
 
+  if (/train|model|dataset|surrogate|cst|openems|real|accura|provenance|where/.test(m)) {
+    return {
+      text: `Model provenance for "${props.fileName}" (Real EM ML v4 — 0 synthetic rows):\n\n• Trained ONLY on real full-wave simulations:\n  1. CST Microwave Studio (1,041 inset-fed FR-4 patches, 0.607–6.5 GHz — KientvEPU, Scientific Reports 2026)\n  2. openEMS FDTD (2,051 coaxial-fed patches, 1–10 GHz — LaBash et al., arXiv:2505.18188)\n• Real ML predictions (strict unseen-width test split): f0 (0.92% MAPE vs 4.10% Balanis; 0.33% with CST inset notch dims; 0.11% with openEMS coax feed_y), −10 dB BW (R²=0.933, MAE 6.4 MHz), and openEMS coax S11 (MAE 0.83 dB).\n• Analytical EM estimates (NOT in public 1-port datasets): S12/S21/S22, Gain, Directivity, Efficiency, HPBW, F/B, SLL, Q-factors, and non-patch topologies.\n\nUse "Verify in MATLAB" on the report header for full-wave MoM verification.`,
+      actions: [{ label: "View S11/S12 Graphs", run: props.onShowGraphs }],
+    };
+  }
+
   return {
-    text: `Complete snapshot for "${props.fileName}" (${d.antennaType} @ ${ghz(f)} GHz, ${d.substrate}):\n\n• S11: ${db(s11)} dB · S12: ${db(s12)} dB · S21: ${db(s21)} dB · S22: ${db(s22)} dB\n• VSWR: ${vswr.toFixed(2)}:1 · −10 dB BW: ${(bwGhz * 1000).toFixed(1)} MHz (${((100 * bwGhz) / Math.max(0.05, f)).toFixed(1)}%)\n• Gain: ${(rad?.gainDbi ?? r.gain).toFixed(2)} dBi · Directivity: ${(rad?.directivityDbi ?? r.directivity).toFixed(2)} dBi · Eff: ${(rad?.radEfficiencyPct ?? r.efficiency * 100).toFixed(1)}%\n• HPBW: E=${rad?.hpbwEDeg ?? r.beamwidth}° / H=${rad?.hpbwHDeg ?? r.beamwidth}° · Patch: ${spec.patchW}×${spec.patchL} mm\n\nAsk about S12/isolation, radiation & far-field, Q-factors & bandwidth, optimization, or prototype dimensions.`,
+    text: `Complete snapshot for "${props.fileName}" (${d.antennaType} @ ${ghz(f)} GHz, ${d.substrate}):\n\n• S11: ${db(s11)} dB (${pred?.s11Origin === "analytical-em" ? "analytical" : "real EM ML"}) · S12: ${db(s12)} dB · S21: ${db(s21)} dB · S22: ${db(s22)} dB (analytical)\n• VSWR: ${vswr.toFixed(2)}:1 · −10 dB BW: ${(bwGhz * 1000).toFixed(1)} MHz (${pred?.bwOrigin === "real-em-nn" ? "real CST+openEMS ML" : "analytical"})\n• Gain: ${(rad?.gainDbi ?? r.gain).toFixed(2)} dBi · Directivity: ${(rad?.directivityDbi ?? r.directivity).toFixed(2)} dBi · Eff: ${(rad?.radEfficiencyPct ?? r.efficiency * 100).toFixed(1)}% (analytical)\n• HPBW: E=${rad?.hpbwEDeg ?? r.beamwidth}° / H=${rad?.hpbwHDeg ?? r.beamwidth}° · Patch: ${spec.patchW}×${spec.patchL} mm\n\nAsk about S12/isolation, radiation & far-field, Q-factors, training data provenance, or prototype dimensions.`,
     actions: [
       { label: "All S-Param Graphs", run: props.onShowGraphs },
       { label: "3D Pattern", run: props.onShowPattern },

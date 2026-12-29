@@ -19,3 +19,7 @@ __pycache__/
 
 # Shipped desktop-kit download served from the static site
 !public/downloads/Ram_OptionA_Kit.zip
+
+# Large raw openEMS FDTD parquet file (re-download via scripts/fetch-datasets.sh)
+data/*.parquet
+

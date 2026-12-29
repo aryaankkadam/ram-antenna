@@ -12,7 +12,7 @@
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
     "build:static": "bash scripts/build-static.sh",
-    "train": "node scripts/train-model.mjs"
+    "train": "python3 scripts/train_real_models.py"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",

@@ -322,7 +322,7 @@ export function buildMatlabVerifyScript(v: MatlabVerifyInput): string {
 
   return `% Ram Antenna Analyzer -> MATLAB Verification Script
 % File: ${safeName} (${v.antennaType} @ ${v.f0Ghz.toFixed(4)} GHz)
-% Source: ${v.isMeasured ? "Measured sweep + NN radiation" : "Deep MLP v3 prediction"}
+% Source: ${v.isMeasured ? "Measured sweep + analytical radiation" : "Real CST+openEMS ML v4 (f0/BW) + analytical EM (S12/far-field)"}
 % Run this on your paired PC (Integrations -> MATLAB) or directly inside MATLAB.
 
 clearvars; clc;

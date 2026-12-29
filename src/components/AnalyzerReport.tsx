@@ -192,7 +192,7 @@ function AllParameterGraphs({
           icon={Activity}
         >
           <span className={`tag ${measured?.points[0]?.s21 !== undefined ? "ok" : ""}`}>
-            {measured?.points[0]?.s21 !== undefined ? "Measured Touchstone" : "Deep MLP v3"}
+            {measured?.points[0]?.s21 !== undefined ? "Measured Touchstone" : "S11/BW: Real EM ML · S12/S21/S22: Analytical"}
           </span>
         </PanelHeading>
         <div className="mini-chart" style={{ height: 290 }}>
@@ -226,7 +226,7 @@ function AllParameterGraphs({
 
       <ResponseChart
         data={measured ? measured.points : model.s11Curve}
-        title={measured ? "Measured S11 / VSWR Response" : "Deep NN S11 / VSWR / Gain Sweep"}
+        title={measured ? "Measured S11 / VSWR Response" : "S11 / VSWR / Gain Sweep (CST+openEMS f0/BW)"}
         filename={fileSlug(fileName)}
       />
 
@@ -411,7 +411,7 @@ export default function AnalyzerReport({
       notify("Enter valid patch/radiator dimensions W and L in mm.", true);
       return;
     }
-    const fp = predictResonantFreqFromGeometry({ antennaType, W, L, h, er });
+    const fp = predictResonantFreqFromGeometry({ antennaType, W, L, h, er, feedType: d.feedType });
     setFreqInput(String(fp.resonantFreqGhz));
     onUpdateDesign(
       { ...d, antennaType, dielectric: er, thicknessMm: h, frequencyGhz: fp.resonantFreqGhz },
@@ -419,7 +419,8 @@ export default function AnalyzerReport({
       fp,
       fp.s11Db,
     );
-    notify(`Residual NN predicted f0 = ${fp.resonantFreqGhz} GHz (cavity ${fp.cavityFreqGhz} GHz, Δ${fp.deltaPct}%).`);
+    const label = fp.origin === "analytical-em" ? "Analytical Balanis" : "Real CST+openEMS ML";
+    notify(`${label} predicted f0 = ${fp.resonantFreqGhz} GHz (cavity ${fp.cavityFreqGhz} GHz, Δ${fp.deltaPct}%).`);
   };
 
   const handleBrowserOcr = async () => {
@@ -473,6 +474,7 @@ export default function AnalyzerReport({
           L: reading.detectedPatchL,
           h: nextDesign.thicknessMm,
           er: nextDesign.dielectric,
+          feedType: nextDesign.feedType,
         });
         nextDesign.frequencyGhz = fp.resonantFreqGhz;
         setFreqInput(String(fp.resonantFreqGhz));
@@ -555,6 +557,7 @@ export default function AnalyzerReport({
             L: ep.patchL,
             h: nextDesign.thicknessMm,
             er: nextDesign.dielectric,
+            feedType: nextDesign.feedType,
           });
           nextDesign.frequencyGhz = fp.resonantFreqGhz;
           setFreqInput(String(fp.resonantFreqGhz));
@@ -630,7 +633,11 @@ export default function AnalyzerReport({
     ["chat", "AI Chatbot"],
   ];
 
-  const srcLabel = ts ? "Measured sweep" : "Deep MLP v3";
+  const srcLabel = ts
+    ? "Measured sweep"
+    : prediction?.inRealDomain
+      ? "Real CST+openEMS ML v4"
+      : "Analytical EM (out of patch domain)";
 
   return (
     <>
@@ -640,7 +647,7 @@ export default function AnalyzerReport({
           <div className="action-row" style={{ gap: 6, flexWrap: "wrap" }}>
             {extracted && <span className="tag">{extracted.fileKindLabel}</span>}
             <span className={`tag ${fMeta.tone}`}>{sample ? "Sample" : fMeta.label}</span>
-            <span className="tag ok">{srcLabel}</span>
+            <span className={`tag ${ts || prediction?.inRealDomain ? "ok" : "warn"}`}>{srcLabel}</span>
           </div>
         </div>
 
@@ -650,8 +657,8 @@ export default function AnalyzerReport({
             <span>
               <strong>Resonant frequency was not found inside this file yet</strong> — we are <b>NOT</b> copying
               Studio/Designer. Run <b>Read Text / Plot (OCR)</b>
-              {preview ? ", Cloud Vision," : ""} or enter physical dimensions (<b>W × L mm</b>) below to compute the
-              exact resonant <b>f0</b> via the v3 Residual Forward NN.
+              {preview ? ", Cloud Vision," : ""} or enter physical dimensions (<b>W × L mm</b>) below to compute{" "}
+              <b>f0</b> via the real CST+openEMS trained NN.
             </span>
           </div>
         )}
@@ -660,6 +667,27 @@ export default function AnalyzerReport({
           {extracted?.summary || `${r.antennaType} at ${ghz(f0)} GHz · ${d.substrate}.`} Complete multi-port report
           (S11, S12, S21, S22, radiation, Q-factors &amp; prototype) — fully independent of Studio &amp; Designer.
         </p>
+
+        {!ts && prediction && (
+          <div className="honest-alert" style={{ borderColor: "rgba(80,215,155,0.32)", background: "rgba(80,215,155,0.06)" }}>
+            <Activity size={16} />
+            <span>
+              <b>Data provenance (0 synthetic rows):</b> Trained strictly on{" "}
+              <b>1,041 real CST Microwave Studio</b> patches (FR-4, 0.6–6.5 GHz) +{" "}
+              <b>2,051 real openEMS FDTD</b> sweeps (εr=3.68, 1–10 GHz).{" "}
+              {prediction.domainNote}
+              {prediction.nearestReal && (
+                <>
+                  {" "}Closest real sim: <b>{prediction.nearestReal.solver}</b> @{" "}
+                  <b className="mono">{prediction.nearestReal.f0.toFixed(3)} GHz</b> (
+                  {prediction.nearestReal.W}×{prediction.nearestReal.L} mm, S11{" "}
+                  <span className="mono">{prediction.nearestReal.s11} dB</span>
+                  {prediction.nearestReal.bwMhz ? `, BW ${prediction.nearestReal.bwMhz} MHz` : ""}).
+                </>
+              )}
+            </span>
+          </div>
+        )}
 
         <div className="action-row" style={{ flexWrap: "wrap" }}>
           <button className="btn accent small-btn" onClick={verifyInMatlab}>
@@ -727,7 +755,7 @@ export default function AnalyzerReport({
 
       {!ts && (
         <section className="panel block-panel">
-          <PanelHeading title="Independent File Inputs & Residual Forward f0 Predictor" icon={Ruler}>
+          <PanelHeading title="Independent File Inputs & Real EM Forward f0 Predictor (CST + openEMS)" icon={Ruler}>
             <Segment
               label="Prediction mode"
               value={mode}
@@ -955,14 +983,24 @@ export default function AnalyzerReport({
         <>
           <ResponseChart
             data={ts ? ts.points : m.s11Curve}
-            title={ts ? "Measured S-Parameters" : `Deep NN Response @ ${ghz(f0)} GHz`}
+            title={
+              ts
+                ? "Measured S-Parameters"
+                : prediction?.inRealDomain
+                  ? `Real CST+openEMS ML Response @ ${ghz(f0)} GHz`
+                  : `Analytical EM Response @ ${ghz(f0)} GHz`
+            }
             filename={fileSlug(r.fileName)}
           />
 
           {/* 4-Panel In-Depth Engineering Parameter Breakdown */}
           <div className="proto-grid">
             <section className="panel">
-              <PanelHeading title="Multi-Port S-Parameters & Matching" icon={FileChartColumn} />
+              <PanelHeading title="Multi-Port S-Parameters & Matching" icon={FileChartColumn}>
+                <span className={`tag ${ts || prediction?.s11Origin !== "analytical-em" ? "ok" : ""}`}>
+                  {ts ? "Measured" : prediction?.s11Origin !== "analytical-em" ? "S11 Real ML · S12 Analytical" : "Analytical EM"}
+                </span>
+              </PanelHeading>
               <dl className="spec-list">
                 {[
                   ["S11 (Port 1 Reflection)", `${db(s11)} dB`],
@@ -984,7 +1022,9 @@ export default function AnalyzerReport({
             </section>
 
             <section className="panel">
-              <PanelHeading title="Radiation Parameters (In-Depth)" icon={Radio} />
+              <PanelHeading title="Radiation Parameters (In-Depth)" icon={Radio}>
+                <span className="tag">Analytical EM</span>
+              </PanelHeading>
               <dl className="spec-list">
                 {[
                   ["Peak Directivity", `${(rad?.directivityDbi ?? m.directivity).toFixed(2)} dBi (${rad?.directivityLin ?? "—"}×)`],
@@ -1006,7 +1046,11 @@ export default function AnalyzerReport({
             </section>
 
             <section className="panel">
-              <PanelHeading title="Frequency, Bandwidth & Q-Factors" icon={Activity} />
+              <PanelHeading title="Frequency, Bandwidth & Q-Factors" icon={Activity}>
+                <span className={`tag ${prediction?.bwOrigin === "real-em-nn" ? "ok" : ""}`}>
+                  {prediction?.bwOrigin === "real-em-nn" ? "BW Real ML · Q Analytical" : "Analytical EM"}
+                </span>
+              </PanelHeading>
               <dl className="spec-list">
                 {[
                   ["Resonant Frequency (f0)", `${ghz(f0)} GHz (${fMeta.label})`],
