@@ -84,7 +84,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  background: #1b1c20;
+  background: #111A2B;
   text-align: left;
   border-radius: 10px;
   padding: 13px 12px;
@@ -136,8 +136,8 @@
   white-space: normal;
 }
 .project-tile:hover {
-  border-color: #6e5144;
-  background: #1b1b1f;
+  border-color: #6B4A33;
+  background: #101828;
 }
 .project-tile .board-display {
   height: 168px;
@@ -225,12 +225,12 @@
   margin: 8px 0 20px;
 }
 .tag.ok {
-  color: #63d9a3;
+  color: #35D69A;
   border-color: #325145;
   background: #12342588;
 }
 .tag.warn {
-  color: #f2bd63;
+  color: #FFC978;
   background: #82541333;
   border-color: #ffb44236;
 }
@@ -327,7 +327,7 @@
 }
 .file-target.panel {
   border: 1px dashed #48494f;
-  background: radial-gradient(ellipse 43% 90% at 50% 23%, #3921176e, transparent 85%), #131416;
+  background: radial-gradient(ellipse 43% 90% at 50% 23%, #3921176e, transparent 85%), #0B1220;
 }
 .file-target:not(.short)::before {
   content: "";
@@ -760,7 +760,7 @@
 }
 .tool-links button[aria-pressed="true"] {
   background: #ff793516;
-  color: #ff8953;
+  color: #FF9A4D;
 }
 .connected-dot,
 .tool-trailing {
@@ -774,7 +774,7 @@
 }
 .rail-caption {
   padding: var(--inset);
-  background: linear-gradient(145deg, #201916, #151619 68%);
+  background: linear-gradient(145deg, #201916, #0E1624 68%);
 }
 .rail-caption h3 {
   font-size: 16px;
@@ -1174,8 +1174,8 @@ textarea.code-area {
   text-align: left;
 }
 .starter-item:hover {
-  border-color: #6e5144;
-  background: #1b1b1f;
+  border-color: #6B4A33;
+  background: #101828;
 }
 .starter-item > svg {
   color: var(--muted);
@@ -1189,7 +1189,7 @@ textarea.code-area {
   max-width: 118px;
   min-width: 80px;
   flex-basis: 35%;
-  background-color: #131416;
+  background-color: #0B1220;
   border: 1px solid #27282d;
   border-radius: 9px;
   overflow: hidden;
@@ -1278,7 +1278,7 @@ textarea.code-area {
   border: 1px solid #ffb44233;
 }
 .extract-warnings p {
-  color: #f2bd63;
+  color: #FFC978;
   margin: 2px 0;
 }
 .cue-pills {
@@ -1411,7 +1411,7 @@ textarea.code-area {
   gap: 6px;
   padding: 10px var(--inset);
   border-bottom: 1px solid var(--line);
-  background: #121417;
+  background: #0A101D;
 }
 .chip-btn {
   font-size: 12px;
@@ -1446,7 +1446,7 @@ textarea.code-area {
 .analyzer-chat-form {
   padding: 14px var(--inset) 16px;
   border-top: 1px solid var(--line);
-  background: #121417;
+  background: #0A101D;
   display: grid;
   gap: 10px;
 }
@@ -1523,8 +1523,8 @@ textarea.code-area {
   gap: 8px;
   padding: 11px 16px;
   border-radius: 999px;
-  border: 1px solid #ff783c66;
-  background: linear-gradient(135deg, #ff783c, #d95a26);
+  border: 1px solid #FF8A3D66;
+  background: linear-gradient(135deg, #FF8A3D, #d95a26);
   color: #fff;
   font-weight: 580;
   font-size: 13.5px;
@@ -1565,14 +1565,14 @@ textarea.code-area {
   border-radius: 10px;
   background: #82541333;
   border: 1px solid #ffb44255;
-  color: #f8d28b;
+  color: #FFD29A;
   font-size: 13px;
   line-height: 1.5;
 }
 .honest-alert svg {
   flex-shrink: 0;
   margin-top: 2px;
-  color: #f2bd63;
+  color: #FFC978;
 }
 .independent-inputs {
   display: grid;
@@ -1668,10 +1668,10 @@ textarea.code-area {
 }
 .direct-f0-source {
   font-size: 12px;
-  color: #63d9a3;
+  color: #35D69A;
 }
 .direct-f0-box.warn .direct-f0-source {
-  color: #f8d28b;
+  color: #FFD29A;
 }
 .direct-param-chips {
   display: grid;
@@ -1701,7 +1701,7 @@ textarea.code-area {
   color: var(--muted);
 }
 .direct-chip small em.from-img {
-  color: #63d9a3;
+  color: #35D69A;
   font-weight: 600;
 }
 .direct-chip b {
@@ -1726,7 +1726,7 @@ textarea.code-area {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, var(--accent), #50d79b);
+  background: linear-gradient(90deg, var(--accent), #35D69A);
   transition: width 220ms ease;
 }
 @media (max-width: 720px) {

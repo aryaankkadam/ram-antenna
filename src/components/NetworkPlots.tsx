@@ -83,15 +83,15 @@ export function NetworkPlots({ result, measured }: PlotProps) {
               <Legend />
               {graph === "z" ? (
                 <>
-                  <Line dataKey="real" name="Resistance" stroke="#ff783c" strokeWidth={2} dot={false} />
+                  <Line dataKey="real" name="Resistance" stroke="#FF8A3D" strokeWidth={2} dot={false} />
                   <Line dataKey="imag" name="Reactance" stroke="#61b1ff" strokeWidth={2} dot={false} />
                 </>
               ) : graph === "phase" ? (
-                <Line dataKey="phase" name="S11 phase" stroke="#ff783c" strokeWidth={2} dot={false} />
+                <Line dataKey="phase" name="S11 phase" stroke="#FF8A3D" strokeWidth={2} dot={false} />
               ) : (
                 <>
                   <Line dataKey="rad" name="Nominal radiation" stroke="#61b1ff" strokeWidth={2} dot={false} />
-                  <Line dataKey="total" name="Total" stroke="#ff783c" strokeWidth={2} dot={false} />
+                  <Line dataKey="total" name="Total" stroke="#FF8A3D" strokeWidth={2} dot={false} />
                 </>
               )}
             </LineChart>
@@ -125,11 +125,11 @@ export function NetworkPlots({ result, measured }: PlotProps) {
               ))}
               <polyline
                 fill="none"
-                stroke="#ff783c"
+                stroke="#FF8A3D"
                 strokeWidth="2"
                 points={pts.map((p) => `${p.x},${p.y}`).join(" ")}
               />
-              <circle cx={middle.x} cy={middle.y} r="4" fill="#ff783c" stroke="white" />
+              <circle cx={middle.x} cy={middle.y} r="4" fill="#FF8A3D" stroke="white" />
             </g>
           </svg>
           <div className="help-copy">
