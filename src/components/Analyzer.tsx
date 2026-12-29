@@ -38,6 +38,7 @@ import {
   type MultiPortSample,
   type SurrogatePrediction,
 } from "@/lib/modelTrainer";
+import { recognizeAntennaFromVisuals } from "@/lib/antennaResearch";
 import { ANTENNAS, FEEDS, MATERIALS, POLARIZATIONS } from "@/lib/studio";
 import AnalyzerReport, { type FreqSource, type Report } from "./AnalyzerReport";
 import { PageHeading } from "./ui";
@@ -373,7 +374,14 @@ export function Analyzer({
             ...ANALYZER_NEUTRAL_BASE,
             name: file.name.replace(/\.[^/.]+$/, "").slice(0, 115) || "Uploaded antenna",
           };
-          if (extracted.detectedTopology) fileDesign.antennaType = extracted.detectedTopology;
+          const visualRec = recognizeAntennaFromVisuals(
+            extracted.imageFeatures,
+            file.name,
+            extracted.detectedTopology,
+          );
+          if (extracted.detectedTopology || extracted.imageFeatures?.suggestedTopology || visualRec.confidence >= 0.65) {
+            fileDesign.antennaType = visualRec.topology;
+          }
           if (extracted.detectedSubstrate) fileDesign.substrate = extracted.detectedSubstrate;
           if (extracted.detectedEr && extracted.detectedEr >= 1 && extracted.detectedEr <= 30) {
             fileDesign.dielectric = extracted.detectedEr;

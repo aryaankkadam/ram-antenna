@@ -45,6 +45,7 @@ import {
   type MultiPortSample,
   type SurrogatePrediction,
 } from "@/lib/modelTrainer";
+import { recognizeAntennaFromVisuals } from "@/lib/antennaResearch";
 import { buildPrototypeSpec, generateCstMacro } from "@/lib/prototype";
 import {
   ANTENNAS,
@@ -913,6 +914,58 @@ export default function AnalyzerReport({
             </div>
           </div>
         )}
+
+        {(() => {
+          const rec = recognizeAntennaFromVisuals(
+            extracted?.imageFeatures,
+            file.name,
+            extracted?.detectedTopology || (r.antennaType !== "Patch" ? r.antennaType : undefined),
+          );
+          return (
+            <div
+              className="honest-alert"
+              style={{
+                flexDirection: "column",
+                alignItems: "flex-start",
+                gap: 8,
+                background: "#fffefa",
+                borderColor: "#000000",
+              }}
+            >
+              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, width: "100%" }}>
+                <Radio size={16} />
+                <b>Recognized Antenna: {rec.profile.name}</b>
+                <span className="tag ok">{Math.round(rec.confidence * 100)}% match</span>
+                <span className="tag">{rec.profile.category}</span>
+              </div>
+              <div style={{ fontSize: 12.5, lineHeight: 1.5 }}>
+                <span>{rec.reasons[0]}</span>{" "}
+                <span style={{ opacity: 0.78 }}>
+                  · Formula: <code className="mono">{rec.profile.designFormula}</code> · Gain{" "}
+                  <b>{rec.profile.typicalGainDbi}</b> · BW <b>{rec.profile.typicalBandwidth}</b> · Pol{" "}
+                  <b>{rec.profile.polarization}</b>
+                </span>
+              </div>
+              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+                <span style={{ fontSize: 11.5, fontWeight: 600 }}>Typical Resonant Bands:</span>
+                {rec.profile.typicalBands.map((b) => (
+                  <button
+                    key={b.label}
+                    type="button"
+                    className="btn small-btn"
+                    onClick={() => {
+                      setFreqInput(String(b.freqGhz));
+                      onUpdateDesign({ ...d, antennaType: rec.topology, frequencyGhz: b.freqGhz }, "manual-override");
+                      notify(`Synthesized ${rec.profile.name} design at ${b.label}.`);
+                    }}
+                  >
+                    {b.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          );
+        })()}
 
         {!ts && prediction && (
           <div className="honest-alert" style={{ borderColor: "rgba(80,215,155,0.32)", background: "rgba(80,215,155,0.06)" }}>
