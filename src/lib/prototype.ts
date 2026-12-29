@@ -167,7 +167,7 @@ export function buildPrototypeSpec(design: Design, result: Results): PrototypeSp
     `Verify board continuity (DC open between patch and ground for inset/edge feed; verify solder fillet on ${connector}).`,
     `Connect calibrated VNA (SOLT 1-port) across ${(f * 0.7).toFixed(2)}–${(f * 1.3).toFixed(2)} GHz and measure S11 & VSWR.`,
     `If measured resonance f0 is LOW, trim radiator length by ~1% per +1% shift needed. If S11 is shallow, adjust inset depth/stub in 0.5 mm steps.`,
-    `Record actual S11 (.s1p / .csv) and upload back into Ram Analyzer → click 'Teach Model' to train your custom AI surrogate!`,
+    `Record actual S11/S12 (.s1p / .s2p / .csv) and upload back into Ram Analyzer to compare measured vs predicted curves.`,
   ];
 
   return {

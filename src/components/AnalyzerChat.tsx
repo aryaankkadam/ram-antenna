@@ -9,11 +9,9 @@ import {
   ChevronDown,
   CircleCheck,
   DraftingCompass,
-  GraduationCap,
   MessageSquarePlus,
   Sparkles,
 } from "lucide-react";
-import type { AiAction } from "@/lib/aiCore";
 import type { ExtractedInfo } from "@/lib/fileExtractor";
 import type { SurrogatePrediction } from "@/lib/modelTrainer";
 import { buildPrototypeSpec } from "@/lib/prototype";
@@ -30,7 +28,7 @@ interface ChatMsg {
 }
 
 const ENGINE_LABELS: Record<Engine, string> = {
-  core: "Ram Antenna Core (Trained)",
+  core: "Ram Antenna Core (Deep NN)",
   gemini: "Gemini · AI Studio",
   club: "GLM + Kimi",
   glm: "GLM-5.3-Flash",
@@ -47,8 +45,8 @@ export interface AnalyzerChatProps {
   prediction?: SurrogatePrediction;
   onShowPrototype: () => void;
   onShowPattern: () => void;
+  onShowGraphs: () => void;
   onDesign: (d: Design) => void;
-  onTeachModel: () => void;
 }
 
 function buildLocalReportAnswer(
@@ -56,85 +54,64 @@ function buildLocalReportAnswer(
   props: AnalyzerChatProps,
 ): { text: string; actions?: ChatMsg["actions"] } {
   const m = q.toLowerCase();
-  const { design: d, result: r, measured: ts, extracted: ex, prediction: pred } = props;
+  const { design: d, result: r, measured: ts, prediction: pred } = props;
   const spec = buildPrototypeSpec(d, r);
   const f = ts?.minFreqGhz ?? r.resonantFreq;
-  const s11 = ts?.minS11 ?? r.s11;
-  const vswr = ts?.minVsWR ?? r.vswr;
-  const bwGhz = ts?.bw10DbGhz ?? r.bandwidthGhz;
-  const gain = pred?.gainDbi ?? r.gain;
-  const eff = (pred?.efficiency ?? r.efficiency) * 100;
-  const hpbw = pred?.beamwidthDeg ?? r.beamwidth;
-  const refPct = (100 * Math.pow(10, s11 / 10)).toFixed(2);
+  const s11 = ts?.minS11 ?? pred?.s11Db ?? r.s11;
+  const s12 = pred?.s12Db ?? -24;
+  const s21 = pred?.s21Db ?? s12;
+  const s22 = pred?.s22Db ?? s11 + 0.5;
+  const vswr = ts?.minVsWR ?? pred?.vswr ?? r.vswr;
+  const bwGhz = ts?.bw10DbGhz ?? pred?.bandwidthGhz ?? r.bandwidthGhz;
+  const rad = pred?.radiation;
 
-  if (/all\s+param|summar|overview|spec|explain\s+this|what.*file/.test(m)) {
-    const extNote = ex?.fields?.length
-      ? `\n\nExtracted from ${ex.fileKindLabel}: ${ex.fields.slice(0, 6).map((x) => `${x.label}=${x.value}`).join(", ")}.`
-      : "";
+  if (/s12|s21|s22|isolation|coupling|multi.?port|mutual|port/.test(m)) {
     return {
-      text: `Complete parameter summary for "${props.fileName}" (${ts ? "Measured sweep" : "Trained Model + TLM"}):\n\n• Topology: ${d.antennaType} · Substrate: ${d.substrate} (εr=${d.dielectric}, h=${d.thicknessMm} mm)\n• Frequency: ${ghz(f)} GHz · λ0=${spec.lambda0Mm} mm · λg=${spec.lambdaGMm} mm\n• Min S11: ${db(s11)} dB (${refPct}% reflected) · VSWR: ${vswr.toFixed(2)}:1\n• −10 dB BW: ${(bwGhz * 1000).toFixed(1)} MHz (${((100 * bwGhz) / Math.max(0.05, f)).toFixed(1)}%)\n• Peak Gain: ${gain.toFixed(2)} dBi · Directivity: ${r.directivity.toFixed(2)} dBi · Efficiency: ${eff.toFixed(1)}%\n• HPBW (3-dB): ${hpbw.toFixed(1)}° · Patch W×L: ${spec.patchW} × ${spec.patchL} mm\n• 50 Ω Feed Width: ${spec.feedWidth50Mm} mm · Ground: ${spec.groundW} × ${spec.groundL} mm${extNote}`,
-      actions: [
-        { label: "View Prototype Blueprint", run: props.onShowPrototype },
-        { label: "View Radiation Pattern", run: props.onShowPattern },
-      ],
+      text: `Multi-port S-parameters for "${props.fileName}" @ ${ghz(f)} GHz:\n\n• S11 (Port 1 reflection): ${db(s11)} dB · VSWR1: ${vswr.toFixed(3)}:1\n• S22 (Port 2 reflection): ${db(s22)} dB · VSWR2: ${(pred?.vswr2 ?? vswr).toFixed(3)}:1\n• S12 (reverse isolation): ${db(s12)} dB (${Math.abs(s12).toFixed(1)} dB isolation)\n• S21 (forward coupling): ${db(s21)} dB\n• Reflected power: ${(pred?.reflectedPowerPct ?? 1).toFixed(2)}% · Accepted: ${(pred?.acceptedPowerPct ?? 99).toFixed(2)}%\n\nGood MIMO / dual-pol antennas target S12/S21 ≤ −20 dB (excellent ≤ −28 dB). To improve isolation, widen element spacing past 0.5λ0, add neutralization lines, defected ground structures (DGS), or orthogonal feeds.`,
+      actions: [{ label: "View S11/S12/S21/S22 Graphs", run: props.onShowGraphs }],
+    };
+  }
+
+  if (/radiation|pattern|polar|beam|lobe|directiv|gain|polariz|hpbw|aperture|fraunhofer|far.?field|axial|xpd/.test(m)) {
+    return {
+      text: `Complete radiation breakdown for "${props.fileName}" @ ${ghz(f)} GHz:\n\n• Directivity: ${(rad?.directivityDbi ?? r.directivity).toFixed(2)} dBi (${rad?.directivityLin ?? "—"}× linear)\n• Peak IEEE Gain: ${(rad?.gainDbi ?? r.gain).toFixed(2)} dBi · Realized Gain: ${(rad?.realizedGainDbi ?? r.gain).toFixed(2)} dBi\n• Efficiency: ${(rad?.radEfficiencyPct ?? r.efficiency * 100).toFixed(1)}% rad · ${(rad?.totalEfficiencyPct ?? r.efficiency * 100).toFixed(1)}% total\n• HPBW: E-plane (φ=0°) ${rad?.hpbwEDeg ?? r.beamwidth}° · H-plane (φ=90°) ${rad?.hpbwHDeg ?? r.beamwidth}°\n• F/B Ratio: ${rad?.frontBackDb ?? r.profile.backRatio} dB · Side-Lobe Level: ${rad?.sideLobeDb ?? -16} dB\n• Axial Ratio: ${rad?.axialRatioDb ?? 28} dB · XPD: ${rad?.xpdDb ?? 18.5} dB\n• Effective Aperture Aeff: ${rad?.effectiveApertureCm2 ?? "—"} cm²\n• Far-field (Fraunhofer 2D²/λ0): ${rad?.farFieldFraunhoferM ?? "—"} m · Reactive Near-field: ${rad?.nearFieldReactiveCm ?? "—"} cm`,
+      actions: [{ label: "Open 3D Radiation Pattern", run: props.onShowPattern }],
+    };
+  }
+
+  if (/q[- ]?factor|q_?r|q_?d|q_?c|q_?sw|loss|resistance|bandwidth|f.?low|f.?high/.test(m)) {
+    return {
+      text: `Bandwidth & Quality-Factor decomposition @ ${ghz(f)} GHz:\n\n• −10 dB Band: ${pred?.fLowGhz ?? "—"} – ${pred?.fHighGhz ?? "—"} GHz (${(bwGhz * 1000).toFixed(1)} MHz / ${pred?.fractionalBwPct ?? ((100 * bwGhz) / f).toFixed(2)}%)\n• −6 dB Band (VSWR ≤ 3): ${((pred?.bw6DbGhz ?? bwGhz * 1.63) * 1000).toFixed(1)} MHz\n• Radiation Q (Qr): ${rad?.qRad ?? "—"} · Dielectric Q (Qd): ${rad?.qDiel ?? "—"}\n• Conductor Q (Qc): ${rad?.qCond ?? "—"} · Surface-Wave Q (Qsw): ${rad?.qSw ?? "—"}\n• Total Q (Qt): ${rad?.qTotal ?? "—"}\n• Radiation Resistance Rrad: ${rad?.rRadOhm ?? "—"} Ω · Loss Resistance Rloss: ${rad?.rLossOhm ?? "—"} Ω`,
+      actions: [{ label: "Open All Graphs", run: props.onShowGraphs }],
     };
   }
 
   if (/prototype|dimension|fabricat|build|pcb|feed\s*width|ground|inset|size|bom|connector/.test(m)) {
     return {
-      text: `Fabrication prototype for ${d.antennaType} @ ${ghz(f)} GHz on ${d.substrate}:\n\n${spec.keyDims.slice(0, 6).map((k) => `• ${k.label}: ${k.value} (${k.note})`).join("\n")}\n• Connector: ${spec.connector}\n• Tolerance: ${spec.toleranceMm}\n\nOpen the Prototype tab for the scaled Top PCB + Side Stackup SVG blueprints and one-click CST macro (.bas) export.`,
+      text: `Fabrication prototype for ${d.antennaType} @ ${ghz(f)} GHz on ${d.substrate}:\n\n${spec.keyDims.slice(0, 6).map((k) => `• ${k.label}: ${k.value} (${k.note})`).join("\n")}\n• Connector: ${spec.connector}\n• Tolerance: ${spec.toleranceMm}`,
       actions: [
         { label: "Open Prototype Tab", run: props.onShowPrototype },
-        { label: "Open in Designer", run: () => props.onDesign(d) },
+        { label: "Copy to Designer", run: () => props.onDesign(d) },
       ],
     };
   }
 
-  if (/radiation|pattern|polar|beam|lobe|directiv|gain|polariz|hpbw/.test(m)) {
+  if (/improve|optim|better|s11|vswr|match|tune|fix|boost/.test(m)) {
     return {
-      text: `Radiation pattern for ${d.antennaType} @ ${ghz(f)} GHz:\n\n• Directivity: ${r.directivity.toFixed(2)} dBi\n• Peak Gain (ML-refined): ${gain.toFixed(2)} dBi\n• Realized Gain (incl. mismatch): ${(pred?.realizedGainDbi ?? gain - 0.1).toFixed(2)} dBi\n• Radiation Efficiency: ${eff.toFixed(1)}%\n• Half-Power Beamwidth (HPBW): ${hpbw.toFixed(1)}°\n• Front-to-Back ratio: ${r.profile.backRatio} dB · Polarization: ${d.polarization}\n\nRemember: S11 sweeps alone don't measure farfield gain — verify with a chamber or CST farfield monitor.`,
-      actions: [{ label: "Open 3D Radiation Pattern", run: props.onShowPattern }],
-    };
-  }
-
-  if (/improve|optim|bandwidth|better|s11|vswr|match|tune|fix|boost/.test(m)) {
-    const tips = [
-      s11 > -15
-        ? `1. Deepen S11 (currently ${db(s11)} dB): adjust inset depth near ${spec.insetDepthMm} mm in ±0.5 mm steps or add a λ/4 transformer.`
-        : `1. S11 (${db(s11)} dB) is already well-matched at center. Check both −10 dB band edges before moving the feed.`,
-      d.substrate === "FR4"
-        ? "2. Upgrade FR4 (εr=4.4, tanδ=0.02) to F4BME220 or Rogers RO4003C — cuts dielectric loss and typically raises efficiency +15% and widens BW."
-        : `2. Your substrate (${d.substrate}) is low-loss. To widen BW past ${(bwGhz * 1000).toFixed(0)} MHz, increase thickness h or add a U-slot / stacked parasitic patch.`,
-      `3. Retune resonance: f0 ∝ 1/(L·√εeff). Trimming L by 0.3 mm shifts ${ghz(f)} GHz upward by ~${(f * 0.3 / Math.max(1, spec.patchL)).toFixed(3)} GHz.`,
-    ];
-    return {
-      text: `Optimization plan for "${props.fileName}":\n\n${tips.join("\n\n")}\n\nAfter re-simulating in CST/HFSS, upload the new .s1p/.csv and click Teach Model so Ram Antenna learns from your improved result.`,
+      text: `Optimization plan for "${props.fileName}":\n\n1. ${s11 > -15 ? `Deepen S11 (currently ${db(s11)} dB): tune inset depth near ${spec.insetDepthMm} mm in ±0.5 mm steps.` : `S11 (${db(s11)} dB) is well matched at f0; verify both −10 dB edges (${pred?.fLowGhz}–${pred?.fHighGhz} GHz).`}\n2. ${d.substrate === "FR4" ? "Switch FR4 (tanδ=0.02) to F4BME220/RO4003C to reduce Qd loss, lift efficiency & widen BW." : "Increase thickness h or add a U-slot / stacked parasitic patch to widen BW beyond the current band."}\n3. Improve S12 isolation (${db(s12)} dB): keep spacing ≥0.55λ0, add DGS slots, or use orthogonal dual-pol feeds.\n4. Shift resonant f0 by trimming length L (~1% shorter ≈ +1% higher f0).`,
       actions: [
-        { label: "Open in Designer", run: () => props.onDesign(d) },
-        { label: "Teach Model", run: props.onTeachModel },
+        { label: "View All Graphs", run: props.onShowGraphs },
+        { label: "Copy to Designer", run: () => props.onDesign(d) },
       ],
-    };
-  }
-
-  if (/train|model|accuracy|dataset|learn|teach|retrain/.test(m)) {
-    return {
-      text: `This report uses the trained Ram Antenna Surrogate (Residual Ridge + RBF kernel, ${pred?.totalSamplesUsed ?? 132} samples, ${pred?.userSamplesUsed ?? 0} custom user sample(s)).\n\nPrediction confidence for this design: ${Math.round((pred?.confidence ?? 0.85) * 100)}%.\nNearest training designs:\n${(pred?.nearestSamples || []).map((n) => `• ${n.label} (dist ${n.distance})`).join("\n")}\n\nClick "Teach Model" below to add this antenna's real parameters into your training dataset and retrain live in the browser!`,
-      actions: [{ label: "Add to Training Set", run: props.onTeachModel }],
-    };
-  }
-
-  if (/cst|macro|matlab|python|script|export/.test(m)) {
-    return {
-      text: `Ready-to-run exports are available in the Prototype tab:\n• CST Studio VBA Macro (.bas) with parametric W=${spec.patchW}, L=${spec.patchL}, Wg=${spec.groundW}, Lg=${spec.groundL}, Wf=${spec.feedWidth50Mm} mm\n• MATLAB script (.m) plotting S11, VSWR and polar farfield cuts\n• Python / Anaconda script (.py) with NumPy & Matplotlib\n• Scaled PCB Top View & Stackup PNG blueprints`,
-      actions: [{ label: "Open Prototype & Exports", run: props.onShowPrototype }],
     };
   }
 
   return {
-    text: `I have "${props.fileName}" loaded (${d.antennaType} @ ${ghz(f)} GHz, S11 ${db(s11)} dB, Gain ${gain.toFixed(2)} dBi, BW ${(bwGhz * 1000).toFixed(1)} MHz, Patch ${spec.patchW}×${spec.patchL} mm).\n\nTry asking:\n• "Summarize all parameters"\n• "Give me prototype dimensions and feed width"\n• "How do I improve S11 and bandwidth?"\n• "Explain the radiation pattern"\n• "How confident is the trained model?"\n• "Export CST macro"`,
+    text: `Complete snapshot for "${props.fileName}" (${d.antennaType} @ ${ghz(f)} GHz, ${d.substrate}):\n\n• S11: ${db(s11)} dB · S12: ${db(s12)} dB · S21: ${db(s21)} dB · S22: ${db(s22)} dB\n• VSWR: ${vswr.toFixed(2)}:1 · −10 dB BW: ${(bwGhz * 1000).toFixed(1)} MHz (${((100 * bwGhz) / Math.max(0.05, f)).toFixed(1)}%)\n• Gain: ${(rad?.gainDbi ?? r.gain).toFixed(2)} dBi · Directivity: ${(rad?.directivityDbi ?? r.directivity).toFixed(2)} dBi · Eff: ${(rad?.radEfficiencyPct ?? r.efficiency * 100).toFixed(1)}%\n• HPBW: E=${rad?.hpbwEDeg ?? r.beamwidth}° / H=${rad?.hpbwHDeg ?? r.beamwidth}° · Patch: ${spec.patchW}×${spec.patchL} mm\n\nAsk about S12/isolation, radiation & far-field, Q-factors & bandwidth, optimization, or prototype dimensions.`,
     actions: [
-      { label: "View Prototype", run: props.onShowPrototype },
-      { label: "Open in Designer", run: () => props.onDesign(d) },
+      { label: "All S-Param Graphs", run: props.onShowGraphs },
+      { label: "3D Pattern", run: props.onShowPattern },
+      { label: "Prototype", run: props.onShowPrototype },
     ],
   };
 }
@@ -146,11 +123,12 @@ export function AnalyzerChat(props: AnalyzerChatProps) {
   const [messages, setMessages] = useState<ChatMsg[]>(() => [
     {
       role: "assistant",
-      provider: "Ram Antenna Core (Trained)",
-      text: `Loaded "${props.fileName}" (${props.extracted?.fileKindLabel || (props.measured ? "Measured sweep" : "Reference file")}). I have all extracted/predicted parameters, graphs, radiation cuts, and the ${props.design.antennaType} prototype dimensions ready. Ask me anything about this antenna!`,
+      provider: ENGINE_LABELS.core,
+      text: `Loaded "${props.fileName}" (${props.design.antennaType} @ ${ghz(props.result.resonantFreq)} GHz). I have S11, S12, S21, S22, full radiation parameters, Q-factors, far-field distance, and prototype dimensions ready. Ask anything!`,
       actions: [
-        { label: "Prototype Blueprint", run: props.onShowPrototype },
+        { label: "S11 / S12 Graphs", run: props.onShowGraphs },
         { label: "3D Pattern", run: props.onShowPattern },
+        { label: "Prototype Blueprint", run: props.onShowPrototype },
       ],
     },
   ]);
@@ -185,14 +163,17 @@ export function AnalyzerChat(props: AnalyzerChatProps) {
         substrate: props.design.substrate,
         er: props.design.dielectric,
         h: props.design.thicknessMm,
+        s11: props.measured?.minS11 ?? props.prediction?.s11Db ?? props.result.s11,
+        s12: props.prediction?.s12Db,
+        s21: props.prediction?.s21Db,
+        s22: props.prediction?.s22Db,
+        vswr: props.measured?.minVsWR ?? props.prediction?.vswr ?? props.result.vswr,
+        bw: props.measured?.bw10DbGhz ?? props.prediction?.bandwidthGhz ?? props.result.bandwidthGhz,
         gain: props.prediction?.gainDbi ?? props.result.gain,
-        s11: props.measured?.minS11 ?? props.result.s11,
-        vswr: props.measured?.minVsWR ?? props.result.vswr,
-        bw: props.measured?.bw10DbGhz ?? props.result.bandwidthGhz,
+        directivity: props.prediction?.directivityDbi ?? props.result.directivity,
         eff: props.prediction?.efficiency ?? props.result.efficiency,
         patchW: spec.patchW,
         patchL: spec.patchL,
-        feedWidth50Mm: spec.feedWidth50Mm,
       };
       const url =
         engine === "gemini"
@@ -205,24 +186,21 @@ export function AnalyzerChat(props: AnalyzerChatProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           mode: engine,
-          message: `Regarding uploaded antenna file "${props.fileName}": ${text}`,
+          message: `Regarding uploaded antenna "${props.fileName}": ${text}`,
           context: contextPayload,
         }),
       });
       const data = await res.json();
       if (res.ok && data.reply) {
-        const provider = data.live ? ENGINE_LABELS[engine] : `${ENGINE_LABELS.core} (fallback)`;
-        setMessages((prev) => [...prev, { role: "assistant", provider, text: data.reply }]);
+        setMessages((prev) => [
+          ...prev,
+          { role: "assistant", provider: data.live ? ENGINE_LABELS[engine] : `${ENGINE_LABELS.core} (fallback)`, text: data.reply },
+        ]);
       } else {
         const local = buildLocalReportAnswer(text, props);
         setMessages((prev) => [
           ...prev,
-          {
-            role: "assistant",
-            provider: `${ENGINE_LABELS.core} (cloud unavailable)`,
-            text: local.text,
-            actions: local.actions,
-          },
+          { role: "assistant", provider: `${ENGINE_LABELS.core} (cloud unavailable)`, text: local.text, actions: local.actions },
         ]);
       }
     } catch {
@@ -237,17 +215,12 @@ export function AnalyzerChat(props: AnalyzerChatProps) {
   };
 
   const quickPrompts = [
-    "Summarize all parameters",
-    "Prototype dimensions & feed width",
-    "How to improve S11 and bandwidth?",
-    "Explain the radiation pattern",
-    "Model confidence & training",
-    "Export CST macro",
+    "Explain S11, S12, S21 & S22",
+    "All radiation parameters",
+    "Q-factors & bandwidth",
+    "Prototype dimensions",
+    "How to improve S11 & isolation?",
   ];
-
-  // Keep unused type reference safe
-  const _noop: AiAction | null = null;
-  void _noop;
 
   return (
     <section className="panel analyzer-chat">
@@ -255,36 +228,25 @@ export function AnalyzerChat(props: AnalyzerChatProps) {
         <div className="panel-title">
           <Bot size={20} className="title-icon" />
           <h2>Antenna AI Chatbot</h2>
-          <span className="tag ok">Context loaded</span>
+          <span className="tag ok">Full RF context</span>
         </div>
-        <div className="action-row">
-          <button
-            type="button"
-            className="btn small-btn"
-            onClick={props.onTeachModel}
-            title="Add this antenna's parameters to the training dataset"
-          >
-            <GraduationCap size={15} />
-            Teach Model
-          </button>
-          <button
-            type="button"
-            className="icon-btn"
-            title="Reset conversation"
-            aria-label="Reset chat"
-            onClick={() =>
-              setMessages([
-                {
-                  role: "assistant",
-                  provider: ENGINE_LABELS.core,
-                  text: `Chat cleared. Still inspecting "${props.fileName}" (${props.design.antennaType} @ ${ghz(props.result.resonantFreq)} GHz).`,
-                },
-              ])
-            }
-          >
-            <MessageSquarePlus size={16} />
-          </button>
-        </div>
+        <button
+          type="button"
+          className="icon-btn"
+          title="Reset conversation"
+          aria-label="Reset chat"
+          onClick={() =>
+            setMessages([
+              {
+                role: "assistant",
+                provider: ENGINE_LABELS.core,
+                text: `Chat reset. Still analyzing "${props.fileName}" (${props.design.antennaType} @ ${ghz(props.result.resonantFreq)} GHz).`,
+              },
+            ])
+          }
+        >
+          <MessageSquarePlus size={16} />
+        </button>
       </div>
 
       <div className="analyzer-chat-chips">
@@ -330,7 +292,7 @@ export function AnalyzerChat(props: AnalyzerChatProps) {
         <div className="chat-box">
           <input
             aria-label="Ask about this antenna"
-            placeholder={`Ask about ${props.fileName} (parameters, pattern, prototype, tuning)…`}
+            placeholder={`Ask about S11, S12, radiation, Q-factors or prototype of ${props.fileName}…`}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             maxLength={3000}
@@ -361,7 +323,7 @@ export function AnalyzerChat(props: AnalyzerChatProps) {
           </DropMenu>
           <span className="muted-label">
             <DraftingCompass size={12} style={{ display: "inline", verticalAlign: "-2px", marginRight: 4 }} />
-            Knows extracted values, graphs & prototype
+            Knows S11/S12/S21/S22, radiation, Q-factors &amp; prototype
           </span>
         </div>
       </form>

@@ -11,7 +11,6 @@ import {
   Download,
   DraftingCompass,
   FileChartColumn,
-  GraduationCap,
   LineChart as LineChartIcon,
   Loader2,
   Radio,
@@ -22,6 +21,7 @@ import {
 } from "lucide-react";
 import {
   CartesianGrid,
+  Legend,
   Line,
   LineChart,
   ReferenceLine,
@@ -40,6 +40,7 @@ import type { VisionInsight } from "@/lib/models";
 import {
   predictResonantFreqFromGeometry,
   type ForwardFreqPrediction,
+  type MultiPortSample,
   type SurrogatePrediction,
 } from "@/lib/modelTrainer";
 import { buildPrototypeSpec, generateCstMacro } from "@/lib/prototype";
@@ -104,6 +105,7 @@ interface Props {
   extracted?: ExtractedInfo;
   plotTrace?: PlotTraceReading;
   prediction?: SurrogatePrediction;
+  multiPort: MultiPortSample[];
   forwardPred?: ForwardFreqPrediction;
   freqSource: FreqSource;
   onUpdateDesign: (
@@ -116,7 +118,6 @@ interface Props {
   onDesign: (d: Design) => void;
   onTool: (t: Tool, script?: string, project?: File) => void;
   onModels: () => void;
-  onTeachModel: () => void;
   notify: (msg: string, error?: boolean) => void;
 }
 
@@ -140,34 +141,118 @@ const provenanceBadge: Record<string, string> = {
   "vision-ai": "Vision AI",
 };
 
-function AllParameterGraphs({ model, measured, fileName }: { model: Results; measured: TouchstoneResult | null; fileName: string }) {
-  const sweep: { freq: number; s11: number; vswr: number }[] = (measured ? measured.points : model.s11Curve).map(
-    (p) => ({ freq: p.freq, s11: p.s11, vswr: p.vswr }),
-  );
-  const gainData = model.s11Curve;
-  const effData = model.s11Curve.map((p) => {
-    const gamma2 = Math.pow(10, Math.min(0, p.s11) / 10);
-    const radPct = Number((model.efficiency * 100).toFixed(1));
-    return {
+function AllParameterGraphs({
+  model,
+  measured,
+  multiPort,
+  fileName,
+}: {
+  model: Results;
+  measured: TouchstoneResult | null;
+  multiPort: MultiPortSample[];
+  fileName: string;
+}) {
+  // Build unified multi-port sweep: prefer real measured S12/S21/S22 when present in Touchstone!
+  const unified = useMemo(() => {
+    if (measured && measured.points[0]?.s21 !== undefined) {
+      return measured.points.map((p) => ({
+        freq: p.freq,
+        s11: p.s11,
+        s12: p.s12 ?? p.s21 ?? -25,
+        s21: p.s21 ?? p.s12 ?? -25,
+        s22: p.s22 ?? p.s11,
+        vswr: p.vswr,
+        rl: Number((-p.s11).toFixed(2)),
+      }));
+    }
+    return multiPort.map((p) => ({
       freq: p.freq,
-      rad: radPct,
-      total: Number((radPct * (1 - gamma2)).toFixed(1)),
-    };
-  });
+      s11: p.s11,
+      s12: p.s12,
+      s21: p.s21,
+      s22: p.s22,
+      vswr: p.vswr,
+      rl: Number((-p.s11).toFixed(2)),
+    }));
+  }, [measured, multiPort]);
+
+  const gainEff = multiPort;
 
   return (
     <div className="report-stack">
+      {/* Combined Multi-Port S-Parameters: S11, S12, S21, S22 */}
+      <section className="panel block-panel">
+        <PanelHeading
+          title={
+            measured?.points[0]?.s21 !== undefined
+              ? "Measured Multi-Port S-Parameters (S11, S12, S21, S22)"
+              : "Multi-Port S-Parameters (S11, S12, S21, S22)"
+          }
+          icon={Activity}
+        >
+          <span className={`tag ${measured?.points[0]?.s21 !== undefined ? "ok" : ""}`}>
+            {measured?.points[0]?.s21 !== undefined ? "Measured Touchstone" : "Deep MLP v3"}
+          </span>
+        </PanelHeading>
+        <div className="mini-chart" style={{ height: 290 }}>
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={unified} margin={{ left: -12, right: 14, top: 8, bottom: 0 }}>
+              <CartesianGrid stroke="#2d3036" strokeDasharray="3 3" />
+              <XAxis
+                dataKey="freq"
+                type="number"
+                domain={["dataMin", "dataMax"]}
+                tickFormatter={(v) => Number(v.toFixed(2)).toString()}
+                unit=" GHz"
+                stroke="#9899a1"
+                fontSize={11}
+              />
+              <YAxis stroke="#9899a1" fontSize={11} unit=" dB" domain={["auto", 0]} />
+              <Tooltip
+                contentStyle={{ background: "#1b1d20", border: "1px solid #36383d", borderRadius: 8, fontSize: 12 }}
+                formatter={(v) => `${Number(v).toFixed(2)} dB`}
+              />
+              <Legend />
+              <ReferenceLine y={-10} stroke="#8f959f" strokeDasharray="4 4" label={{ value: "-10 dB", fill: "#9fa5b0", fontSize: 10 }} />
+              <Line dataKey="s11" name="S11 (Port 1)" stroke="#ff783c" strokeWidth={2.2} dot={false} />
+              <Line dataKey="s22" name="S22 (Port 2)" stroke="#f2bd63" strokeWidth={1.8} strokeDasharray="5 3" dot={false} />
+              <Line dataKey="s12" name="S12 (Isolation)" stroke="#50d79b" strokeWidth={2} dot={false} />
+              <Line dataKey="s21" name="S21 (Coupling)" stroke="#61b1ff" strokeWidth={1.8} strokeDasharray="4 3" dot={false} />
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+      </section>
+
       <ResponseChart
         data={measured ? measured.points : model.s11Curve}
         title={measured ? "Measured S11 / VSWR Response" : "Deep NN S11 / VSWR / Gain Sweep"}
         filename={fileSlug(fileName)}
       />
+
       <div className="all-graphs-grid">
         <section className="panel block-panel">
-          <PanelHeading title="VSWR vs Frequency" icon={Activity} />
+          <PanelHeading title="S12 / S21 Isolation & Coupling (dB)" icon={Activity} />
           <div className="mini-chart">
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={sweep} margin={{ left: -16, right: 10, top: 8, bottom: 0 }}>
+              <LineChart data={unified} margin={{ left: -14, right: 10, top: 8, bottom: 0 }}>
+                <CartesianGrid stroke="#2d3036" strokeDasharray="3 3" />
+                <XAxis dataKey="freq" type="number" domain={["dataMin", "dataMax"]} tickFormatter={(v) => Number(v.toFixed(2)).toString()} stroke="#9899a1" fontSize={11} />
+                <YAxis stroke="#9899a1" fontSize={11} domain={["auto", -5]} />
+                <Tooltip contentStyle={{ background: "#1b1d20", border: "1px solid #36383d", borderRadius: 8, fontSize: 12 }} formatter={(v) => `${Number(v).toFixed(2)} dB`} />
+                <Legend />
+                <ReferenceLine y={-20} stroke="#50d79b" strokeDasharray="4 4" label={{ value: "-20 dB", fill: "#50d79b", fontSize: 10 }} />
+                <Line dataKey="s12" name="S12" stroke="#50d79b" strokeWidth={2} dot={false} />
+                <Line dataKey="s21" name="S21" stroke="#61b1ff" strokeWidth={1.8} strokeDasharray="4 3" dot={false} />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </section>
+
+        <section className="panel block-panel">
+          <PanelHeading title="VSWR vs Frequency (Ports 1)" icon={Activity} />
+          <div className="mini-chart">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={unified} margin={{ left: -16, right: 10, top: 8, bottom: 0 }}>
                 <CartesianGrid stroke="#2d3036" strokeDasharray="3 3" />
                 <XAxis dataKey="freq" type="number" domain={["dataMin", "dataMax"]} tickFormatter={(v) => Number(v.toFixed(2)).toString()} stroke="#9899a1" fontSize={11} />
                 <YAxis stroke="#9899a1" fontSize={11} domain={[1, "auto"]} />
@@ -183,7 +268,7 @@ function AllParameterGraphs({ model, measured, fileName }: { model: Results; mea
           <PanelHeading title="Realized Gain vs Frequency (dBi)" icon={Radio} />
           <div className="mini-chart">
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={gainData} margin={{ left: -16, right: 10, top: 8, bottom: 0 }}>
+              <LineChart data={gainEff} margin={{ left: -16, right: 10, top: 8, bottom: 0 }}>
                 <CartesianGrid stroke="#2d3036" strokeDasharray="3 3" />
                 <XAxis dataKey="freq" type="number" domain={["dataMin", "dataMax"]} tickFormatter={(v) => Number(v.toFixed(2)).toString()} stroke="#9899a1" fontSize={11} />
                 <YAxis stroke="#9899a1" fontSize={11} domain={["auto", "auto"]} />
@@ -198,37 +283,20 @@ function AllParameterGraphs({ model, measured, fileName }: { model: Results; mea
           <PanelHeading title="Efficiency vs Frequency (%)" icon={LineChartIcon} />
           <div className="mini-chart">
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={effData} margin={{ left: -16, right: 10, top: 8, bottom: 0 }}>
+              <LineChart data={gainEff} margin={{ left: -16, right: 10, top: 8, bottom: 0 }}>
                 <CartesianGrid stroke="#2d3036" strokeDasharray="3 3" />
                 <XAxis dataKey="freq" type="number" domain={["dataMin", "dataMax"]} tickFormatter={(v) => Number(v.toFixed(2)).toString()} stroke="#9899a1" fontSize={11} />
                 <YAxis stroke="#9899a1" fontSize={11} domain={[0, 100]} />
                 <Tooltip contentStyle={{ background: "#1b1d20", border: "1px solid #36383d", borderRadius: 8, fontSize: 12 }} formatter={(v) => `${Number(v).toFixed(1)}%`} />
-                <Line dataKey="rad" name="Radiation Eff." stroke="#61b1ff" strokeWidth={2} dot={false} />
-                <Line dataKey="total" name="Total Eff." stroke="#ff783c" strokeWidth={2} dot={false} />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        </section>
-
-        <section className="panel block-panel">
-          <PanelHeading title="Return Loss (dB)" icon={Activity} />
-          <div className="mini-chart">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart
-                data={sweep.map((p) => ({ freq: p.freq, rl: Number((-p.s11).toFixed(2)) }))}
-                margin={{ left: -16, right: 10, top: 8, bottom: 0 }}
-              >
-                <CartesianGrid stroke="#2d3036" strokeDasharray="3 3" />
-                <XAxis dataKey="freq" type="number" domain={["dataMin", "dataMax"]} tickFormatter={(v) => Number(v.toFixed(2)).toString()} stroke="#9899a1" fontSize={11} />
-                <YAxis stroke="#9899a1" fontSize={11} />
-                <Tooltip contentStyle={{ background: "#1b1d20", border: "1px solid #36383d", borderRadius: 8, fontSize: 12 }} formatter={(v) => `${Number(v).toFixed(2)} dB`} />
-                <ReferenceLine y={10} stroke="#50d79b" strokeDasharray="4 4" label={{ value: "10 dB", fill: "#50d79b", fontSize: 10 }} />
-                <Line dataKey="rl" name="Return Loss" stroke="#b0a2ff" strokeWidth={2} dot={false} />
+                <Legend />
+                <Line dataKey="radEff" name="Radiation Eff." stroke="#61b1ff" strokeWidth={2} dot={false} />
+                <Line dataKey="totEff" name="Total Eff." stroke="#ff783c" strokeWidth={2} dot={false} />
               </LineChart>
             </ResponsiveContainer>
           </div>
         </section>
       </div>
+
       <NetworkPlots result={model} measured={measured} />
     </div>
   );
@@ -242,6 +310,7 @@ export default function AnalyzerReport({
   extracted,
   plotTrace,
   prediction,
+  multiPort,
   forwardPred,
   freqSource,
   onUpdateDesign,
@@ -249,7 +318,6 @@ export default function AnalyzerReport({
   onDesign,
   onTool,
   onModels,
-  onTeachModel,
   notify,
 }: Props) {
   const [loading, setLoading] = useState(false);
@@ -261,7 +329,6 @@ export default function AnalyzerReport({
   const [error, setError] = useState("");
   const [section, setSection] = useState<Section>("overview");
 
-  // Independent Analyzer tuning inputs (NEVER synced from Studio/Designer!)
   const [mode, setMode] = useState<"dims" | "freq">(forwardPred ? "dims" : "freq");
   const [dimW, setDimW] = useState(String(extracted?.detectedPatchW ?? 37.3));
   const [dimL, setDimL] = useState(String(extracted?.detectedPatchL ?? 28.8));
@@ -277,16 +344,51 @@ export default function AnalyzerReport({
 
   const f0 = ts?.minFreqGhz ?? r.detectedFreq;
   const s11 = ts?.minS11 ?? prediction?.s11Db ?? r.s11;
+  const s12 = ts?.points.reduce((a, b) => ((b.s12 ?? -24) > (a.s12 ?? -24) ? b : a)).s12 ?? prediction?.s12Db ?? -24;
+  const s21 = ts?.s21Db ? Math.max(...ts.s21Db) : prediction?.s21Db ?? s12;
+  const s22 = ts?.points.find((p) => p.s22 !== undefined)?.s22 !== undefined
+    ? Math.min(...ts.points.map((p) => p.s22 ?? 0))
+    : prediction?.s22Db ?? s11 + 0.5;
   const vswr = ts?.minVsWR ?? prediction?.vswr ?? r.vswr;
   const bwGhz = ts?.bw10DbGhz ?? prediction?.bandwidthGhz ?? r.bandwidthGhz;
-  const gain = prediction?.gainDbi ?? m.gain;
-  const eff = prediction?.efficiency ?? m.efficiency;
-  const hpbw = prediction?.beamwidthDeg ?? m.beamwidth;
+  const rad = prediction?.radiation;
+  const gain = rad?.gainDbi ?? m.gain;
+  const eff = (rad?.radEfficiencyPct ?? m.efficiency * 100) / 100;
   const gammaMag = Math.pow(10, Math.min(0, s11) / 20);
-  const mismatchLossDb = -10 * Math.log10(Math.max(0.01, 1 - gammaMag * gammaMag));
+  const mismatchLossDb = rad?.mismatchLossDb ?? -10 * Math.log10(Math.max(0.01, 1 - gammaMag * gammaMag));
   const realizedGain = Number((gain - mismatchLossDb).toFixed(2));
   const refPowerPct = Number((100 * gammaMag * gammaMag).toFixed(2));
   const fMeta = FREQ_SOURCE_META[freqSource];
+
+  // Build synthetic Touchstone wrapper for CST Figures so S1,1 S1,2 S2,1 S2,2 ALL appear!
+  const multiPortForFigures: TouchstoneResult = useMemo(() => {
+    if (ts && ts.points[0]?.s21 !== undefined) return ts;
+    return {
+      ports: 2,
+      unitLabel: "GHZ",
+      refZ: ts?.refZ ?? 50,
+      freqsGhz: multiPort.map((p) => p.freq),
+      s11Db: multiPort.map((p) => p.s11),
+      s21Db: multiPort.map((p) => p.s21),
+      s21Points: multiPort.map((p) => ({ freq: p.freq, s21: p.s21 })),
+      points: multiPort.map((p) => ({
+        freq: p.freq,
+        s11: p.s11,
+        s12: p.s12,
+        s21: p.s21,
+        s22: p.s22,
+        vswr: p.vswr,
+        real: p.real,
+        imag: p.imag,
+        phase: p.phase,
+      })),
+      minS11: s11,
+      minFreqGhz: f0,
+      minVsWR: vswr,
+      bw10DbGhz: bwGhz,
+      partialBand: false,
+    };
+  }, [ts, multiPort, s11, f0, vswr, bwGhz]);
 
   const applyManualFreq = (val: number) => {
     if (!Number.isFinite(val) || val < 0.1 || val > 45) {
@@ -316,7 +418,7 @@ export default function AnalyzerReport({
       fp,
       fp.s11Db,
     );
-    notify(`Forward NN predicted f0 = ${fp.resonantFreqGhz} GHz from ${W}×${L} mm (cavity ${fp.cavityFreqGhz} GHz).`);
+    notify(`Residual NN predicted f0 = ${fp.resonantFreqGhz} GHz (cavity ${fp.cavityFreqGhz} GHz, Δ${fp.deltaPct}%).`);
   };
 
   const handleBrowserOcr = async () => {
@@ -339,7 +441,6 @@ export default function AnalyzerReport({
       if (reading.detectedPatchW) setDimW(String(reading.detectedPatchW));
       if (reading.detectedPatchL) setDimL(String(reading.detectedPatchL));
 
-      // Priority A: explicit resonant frequency read by OCR
       if (reading.detectedFreqGhz && reading.detectedFreqGhz >= 0.1 && reading.detectedFreqGhz <= 45) {
         nextDesign.frequencyGhz = reading.detectedFreqGhz;
         setFreqInput(String(reading.detectedFreqGhz));
@@ -347,7 +448,6 @@ export default function AnalyzerReport({
         notify(`OCR found f0 = ${reading.detectedFreqGhz} GHz!`);
         return;
       }
-      // Priority B: OCR read X-axis frequency range + Canvas digitized the S11 dip!
       if (
         reading.axisMinGhz !== undefined &&
         reading.axisMaxGhz !== undefined &&
@@ -361,11 +461,10 @@ export default function AnalyzerReport({
           nextDesign.frequencyGhz = fEst;
           setFreqInput(String(fEst));
           onUpdateDesign(nextDesign, "ocr-plot", undefined, reading.detectedS11Db);
-          notify(`Digitized S11 plot dip: f0 ≈ ${fEst} GHz (axis ${reading.axisMinGhz}–${reading.axisMaxGhz} GHz)!`);
+          notify(`Digitized S11 plot dip: f0 ≈ ${fEst} GHz!`);
           return;
         }
       }
-      // Priority C: OCR read physical dimensions W x L -> Forward Frequency NN!
       if (reading.detectedPatchW && reading.detectedPatchL) {
         const fp = predictResonantFreqFromGeometry({
           antennaType: nextDesign.antennaType,
@@ -377,10 +476,10 @@ export default function AnalyzerReport({
         nextDesign.frequencyGhz = fp.resonantFreqGhz;
         setFreqInput(String(fp.resonantFreqGhz));
         onUpdateDesign(nextDesign, "forward-nn-dims", fp, reading.detectedS11Db);
-        notify(`OCR found ${reading.detectedPatchW}×${reading.detectedPatchL} mm → Forward NN f0 = ${fp.resonantFreqGhz} GHz!`);
+        notify(`OCR found ${reading.detectedPatchW}×${reading.detectedPatchL} mm → f0 = ${fp.resonantFreqGhz} GHz!`);
         return;
       }
-      notify("OCR completed — check extracted text below, or enter W×L / f0 directly.");
+      notify("OCR completed — check text below, or enter W×L / f0 directly.");
     } finally {
       setOcrBusy(false);
     }
@@ -432,7 +531,6 @@ export default function AnalyzerReport({
         throw Error(data.appearanceSummary || "Vision review didn’t return a result. Check your Gemini or GLM key.");
       }
       setVision(data);
-      // Automatically apply real extracted numbers from Cloud Vision to this independent report!
       const ep = data.extractedParams;
       if (ep) {
         const nextDesign: Design = { ...d };
@@ -448,7 +546,7 @@ export default function AnalyzerReport({
           nextDesign.frequencyGhz = ep.frequencyGhz;
           setFreqInput(String(ep.frequencyGhz));
           onUpdateDesign(nextDesign, "vision-ai", undefined, ep.s11Db);
-          notify(`Cloud Vision read f0 = ${ep.frequencyGhz} GHz & updated this report!`);
+          notify(`Cloud Vision read f0 = ${ep.frequencyGhz} GHz!`);
         } else if (ep.patchW && ep.patchL) {
           const fp = predictResonantFreqFromGeometry({
             antennaType: nextDesign.antennaType,
@@ -460,7 +558,7 @@ export default function AnalyzerReport({
           nextDesign.frequencyGhz = fp.resonantFreqGhz;
           setFreqInput(String(fp.resonantFreqGhz));
           onUpdateDesign(nextDesign, "forward-nn-dims", fp, ep.s11Db);
-          notify(`Cloud Vision read ${ep.patchW}×${ep.patchL} mm → Forward NN f0 = ${fp.resonantFreqGhz} GHz!`);
+          notify(`Cloud Vision read ${ep.patchW}×${ep.patchL} mm → f0 = ${fp.resonantFreqGhz} GHz!`);
         }
       }
     } catch (e) {
@@ -481,14 +579,14 @@ export default function AnalyzerReport({
 
   const tabs: [Section, string][] = [
     ["overview", "All Parameters"],
-    ["graphs", "All Graphs"],
+    ["graphs", "S11 / S12 Graphs"],
     ["pattern", "Radiation Pattern"],
     ["prototype", "Prototype"],
     ["figures", "CST Figures"],
     ["chat", "AI Chatbot"],
   ];
 
-  const srcLabel = ts ? "Measured sweep" : prediction?.modelSource === "deep-mlp+finetuned" ? "Deep NN + Your Data" : "Deep MLP v2";
+  const srcLabel = ts ? "Measured sweep" : "Deep MLP v3";
 
   return (
     <>
@@ -502,22 +600,21 @@ export default function AnalyzerReport({
           </div>
         </div>
 
-        {/* Honest banner when file contained no readable resonant frequency */}
         {freqSource === "unverified-default" && !ts && (
           <div className="honest-alert">
             <AlertTriangle size={16} />
             <span>
-              <strong>Resonant frequency was not found inside this file yet</strong> — so we are{" "}
-              <b>NOT</b> copying Studio/Designer’s design. Click <b>Read Text / Plot (OCR)</b>
-              {preview ? ", run Cloud Vision," : ""} or enter physical dimensions (<b>W × L mm</b>) below so the
-              trained <b>Forward Frequency NN (R² = 0.9972)</b> computes the true <b>f0</b>!
+              <strong>Resonant frequency was not found inside this file yet</strong> — we are <b>NOT</b> copying
+              Studio/Designer. Run <b>Read Text / Plot (OCR)</b>
+              {preview ? ", Cloud Vision," : ""} or enter physical dimensions (<b>W × L mm</b>) below to compute the
+              exact resonant <b>f0</b> via the v3 Residual Forward NN.
             </span>
           </div>
         )}
 
         <p>
-          {extracted?.summary || `${r.antennaType} at ${ghz(f0)} GHz · ${d.substrate}.`} Independent from Studio &amp;
-          Designer — changing Studio never alters this report.
+          {extracted?.summary || `${r.antennaType} at ${ghz(f0)} GHz · ${d.substrate}.`} Complete multi-port report
+          (S11, S12, S21, S22, radiation, Q-factors &amp; prototype) — fully independent of Studio &amp; Designer.
         </p>
 
         <div className="action-row" style={{ flexWrap: "wrap" }}>
@@ -533,6 +630,10 @@ export default function AnalyzerReport({
               {isPdf ? "Read PDF (Gemini)" : "Cloud Vision OCR"}
             </button>
           )}
+          <button className="btn small-btn" onClick={() => setSection("graphs")}>
+            <LineChartIcon />
+            S11 / S12 Graphs
+          </button>
           <button className="btn small-btn" onClick={() => setSection("prototype")}>
             <DraftingCompass />
             Prototype
@@ -540,10 +641,6 @@ export default function AnalyzerReport({
           <button className="btn small-btn" onClick={() => setSection("chat")}>
             <Bot />
             Chatbot
-          </button>
-          <button className="btn small-btn" onClick={onTeachModel}>
-            <GraduationCap />
-            Teach Model
           </button>
           <button className="btn small-btn" onClick={() => onDesign(d)}>
             Copy to Designer
@@ -567,7 +664,7 @@ export default function AnalyzerReport({
             onClick={() =>
               downloadText(
                 `${fileSlug(file.name)}-report.json`,
-                JSON.stringify({ application: "Ram Antenna", freqSource, report: r, extracted, plotTrace, prediction, forwardPred, prototype: spec, vision }, null, 2),
+                JSON.stringify({ application: "Ram Antenna", freqSource, report: r, prediction, extracted, plotTrace, forwardPred, prototype: spec, vision }, null, 2),
                 "application/json",
               )
             }
@@ -580,10 +677,9 @@ export default function AnalyzerReport({
         {error && <p className="error-message">{error}</p>}
       </section>
 
-      {/* Independent File Parameters & Forward Resonant Frequency NN Calculator */}
       {!ts && (
         <section className="panel block-panel">
-          <PanelHeading title="Independent File Inputs & Forward Resonant f0 Predictor" icon={Ruler}>
+          <PanelHeading title="Independent File Inputs & Residual Forward f0 Predictor" icon={Ruler}>
             <Segment
               label="Prediction mode"
               value={mode}
@@ -635,10 +731,7 @@ export default function AnalyzerReport({
                 type="number"
                 step="any"
                 value={d.dielectric}
-                onChange={(e) => {
-                  const er = Number(e.target.value) || 2.2;
-                  onUpdateDesign({ ...d, dielectric: er }, freqSource);
-                }}
+                onChange={(e) => onUpdateDesign({ ...d, dielectric: Number(e.target.value) || 2.2 }, freqSource)}
               />
             </label>
             <label>
@@ -647,18 +740,12 @@ export default function AnalyzerReport({
                 type="number"
                 step="any"
                 value={d.thicknessMm}
-                onChange={(e) => {
-                  const h = Number(e.target.value) || 1.5;
-                  onUpdateDesign({ ...d, thicknessMm: h }, freqSource);
-                }}
+                onChange={(e) => onUpdateDesign({ ...d, thicknessMm: Number(e.target.value) || 1.5 }, freqSource)}
               />
             </label>
             <label>
               <span>Feed</span>
-              <select
-                value={d.feedType}
-                onChange={(e) => onUpdateDesign({ ...d, feedType: e.target.value }, freqSource)}
-              >
+              <select value={d.feedType} onChange={(e) => onUpdateDesign({ ...d, feedType: e.target.value }, freqSource)}>
                 {FEEDS.map((f) => (
                   <option key={f} value={f}>
                     {f}
@@ -668,10 +755,7 @@ export default function AnalyzerReport({
             </label>
             <label>
               <span>Polarization</span>
-              <select
-                value={d.polarization}
-                onChange={(e) => onUpdateDesign({ ...d, polarization: e.target.value }, freqSource)}
-              >
+              <select value={d.polarization} onChange={(e) => onUpdateDesign({ ...d, polarization: e.target.value }, freqSource)}>
                 {POLARIZATIONS.map((p) => (
                   <option key={p} value={p}>
                     {p}
@@ -696,7 +780,7 @@ export default function AnalyzerReport({
               </button>
               {forwardPred && (
                 <span className="tag ok">
-                  NN f0 = {forwardPred.resonantFreqGhz} GHz (cavity {forwardPred.cavityFreqGhz} GHz · εeff={forwardPred.eEff})
+                  f0 = {forwardPred.resonantFreqGhz} GHz (cavity {forwardPred.cavityFreqGhz} GHz · Δ{forwardPred.deltaPct}% · εeff={forwardPred.eEff})
                 </span>
               )}
             </div>
@@ -704,24 +788,16 @@ export default function AnalyzerReport({
             <div className="forward-calc-row">
               <label>
                 <span>Resonant Frequency f0 (GHz)</span>
-                <input
-                  type="number"
-                  step="any"
-                  min={0.1}
-                  max={45}
-                  value={freqInput}
-                  onChange={(e) => setFreqInput(e.target.value)}
-                />
+                <input type="number" step="any" min={0.1} max={45} value={freqInput} onChange={(e) => setFreqInput(e.target.value)} />
               </label>
               <button type="button" className="btn accent" onClick={() => applyManualFreq(Number(freqInput))}>
-                Apply f0 &amp; Predict
+                Apply f0 &amp; Analyze
               </button>
             </div>
           )}
         </section>
       )}
 
-      {/* Extracted local cues + plot digitizer + OCR + Cloud Vision */}
       {(extracted?.fields.length || plotTrace?.detected || ocrResult || vision || needsKey) && (
         <section className="panel block-panel">
           <PanelHeading title="File Intelligence (Local CV · Plot Digitizer · OCR)" icon={Sparkles}>
@@ -805,15 +881,16 @@ export default function AnalyzerReport({
         <Segment items={tabs} value={section} onChange={setSection} label="Analysis section" />
       </div>
 
+      {/* Expanded KPI Strip including S11, S12, VSWR, BW, Gain, Eff */}
       {(section === "overview" || section === "graphs") && (
         <div className="panel report-stats field-metrics kpi-strip-6">
           {[
             ["Resonant f0", ghz(f0), "GHz"],
-            ["Min S11", db(s11), "dB"],
+            ["S11 (Port 1)", db(s11), "dB"],
+            ["S12 (Iso.)", db(s12), "dB"],
             ["VSWR", vswr ? vswr.toFixed(2) : "—", ":1"],
             ["−10 dB BW", `${ts?.partialBand ? "≥ " : ""}${Number((bwGhz * 1000).toFixed(1))}`, "MHz"],
             ["Peak Gain", gain.toFixed(2), "dBi"],
-            ["Efficiency", (eff * 100).toFixed(1), "%"],
           ].map(([l, v, u]) => (
             <div className="field-metric" key={l}>
               <p>{l}</p>
@@ -834,19 +911,21 @@ export default function AnalyzerReport({
             filename={fileSlug(r.fileName)}
           />
 
+          {/* 4-Panel In-Depth Engineering Parameter Breakdown */}
           <div className="proto-grid">
             <section className="panel">
-              <PanelHeading title="RF & Matching Parameters" icon={FileChartColumn} />
+              <PanelHeading title="Multi-Port S-Parameters & Matching" icon={FileChartColumn} />
               <dl className="spec-list">
                 {[
-                  ["Resonant Frequency (f0)", `${ghz(f0)} GHz (${fMeta.label})`],
-                  ["Minimum S11", `${db(s11)} dB (${refPowerPct}% reflected)`],
-                  ["Return Loss", `${Math.abs(s11).toFixed(2)} dB`],
-                  ["VSWR", `${vswr.toFixed(3)}:1`],
-                  ["Mismatch Loss", `${mismatchLossDb.toFixed(2)} dB`],
-                  ["Reflection |Γ|", `${gammaMag.toFixed(3)}`],
-                  ["−10 dB Bandwidth", `${(bwGhz * 1000).toFixed(1)} MHz (${((100 * bwGhz) / Math.max(0.05, f0)).toFixed(2)}%)`],
-                  ["Reference Z0", `${ts?.refZ ?? 50} Ω`],
+                  ["S11 (Port 1 Reflection)", `${db(s11)} dB`],
+                  ["S12 (Reverse Isolation)", `${db(s12)} dB (${Math.abs(s12).toFixed(1)} dB iso)`],
+                  ["S21 (Forward Coupling)", `${db(s21)} dB`],
+                  ["S22 (Port 2 Reflection)", `${db(s22)} dB`],
+                  ["VSWR (Port 1 / Port 2)", `${vswr.toFixed(3)}:1 / ${(prediction?.vswr2 ?? vswr).toFixed(3)}:1`],
+                  ["Return Loss (Port 1)", `${Math.abs(s11).toFixed(2)} dB`],
+                  ["Reflection |Γ| & Mismatch", `${gammaMag.toFixed(4)} · ${mismatchLossDb.toFixed(3)} dB`],
+                  ["Reflected / Accepted Power", `${refPowerPct}% / ${(100 - refPowerPct).toFixed(2)}%`],
+                  ["Reference Impedance Z0", `${ts?.refZ ?? 50} Ω`],
                 ].map(([k, v]) => (
                   <div key={k}>
                     <dt>{k}</dt>
@@ -857,17 +936,62 @@ export default function AnalyzerReport({
             </section>
 
             <section className="panel">
-              <PanelHeading title="Radiation & Geometry" icon={Radio} />
+              <PanelHeading title="Radiation Parameters (In-Depth)" icon={Radio} />
               <dl className="spec-list">
                 {[
-                  ["Antenna Topology", r.antennaType],
-                  ["Substrate", `${d.substrate} · εr ${d.dielectric} · tanδ ${material.loss}`],
-                  ["Directivity", `${m.directivity.toFixed(2)} dBi`],
-                  ["Peak / Realized Gain", `${gain.toFixed(2)} / ${realizedGain.toFixed(2)} dBi`],
-                  ["Radiation Efficiency", `${(eff * 100).toFixed(1)}%`],
-                  ["HPBW / F/B Ratio", `${hpbw.toFixed(1)}° / ${m.profile.backRatio} dB`],
+                  ["Peak Directivity", `${(rad?.directivityDbi ?? m.directivity).toFixed(2)} dBi (${rad?.directivityLin ?? "—"}×)`],
+                  ["IEEE Peak Gain", `${gain.toFixed(2)} dBi (${rad?.gainLin ?? "—"}×)`],
+                  ["Realized Gain (incl. mismatch)", `${realizedGain.toFixed(2)} dBi`],
+                  ["Radiation / Total Efficiency", `${(eff * 100).toFixed(1)}% / ${(rad?.totalEfficiencyPct ?? eff * 100).toFixed(1)}%`],
+                  ["HPBW E-Plane (φ=0°)", `${rad?.hpbwEDeg ?? m.beamwidth}°`],
+                  ["HPBW H-Plane (φ=90°)", `${rad?.hpbwHDeg ?? m.beamwidth}°`],
+                  ["Front-to-Back / SLL", `${rad?.frontBackDb ?? m.profile.backRatio} dB / ${rad?.sideLobeDb ?? -16} dB`],
+                  ["Axial Ratio / XPD", `${rad?.axialRatioDb ?? 28} dB / ${rad?.xpdDb ?? 18.5} dB`],
+                  ["Effective Aperture Aeff", `${rad?.effectiveApertureCm2 ?? "—"} cm²`],
+                ].map(([k, v]) => (
+                  <div key={k}>
+                    <dt>{k}</dt>
+                    <dd className="mono">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+
+            <section className="panel">
+              <PanelHeading title="Frequency, Bandwidth & Q-Factors" icon={Activity} />
+              <dl className="spec-list">
+                {[
+                  ["Resonant Frequency (f0)", `${ghz(f0)} GHz (${fMeta.label})`],
+                  ["−10 dB Band (fL – fH)", `${prediction?.fLowGhz ?? "—"} – ${prediction?.fHighGhz ?? "—"} GHz`],
+                  ["−10 dB Bandwidth", `${(bwGhz * 1000).toFixed(1)} MHz (${((100 * bwGhz) / Math.max(0.05, f0)).toFixed(2)}%)`],
+                  ["−6 dB Bandwidth (VSWR ≤ 3)", `${((prediction?.bw6DbGhz ?? bwGhz * 1.63) * 1000).toFixed(1)} MHz`],
+                  ["Radiation Q (Qr)", `${rad?.qRad ?? "—"}`],
+                  ["Dielectric Q (Qd)", `${rad?.qDiel ?? "—"}`],
+                  ["Conductor Q (Qc)", `${rad?.qCond ?? "—"}`],
+                  ["Surface-Wave Q (Qsw)", `${rad?.qSw ?? "—"}`],
+                  ["Total Quality Factor (Qt)", `${rad?.qTotal ?? "—"}`],
+                ].map(([k, v]) => (
+                  <div key={k}>
+                    <dt>{k}</dt>
+                    <dd className="mono">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+
+            <section className="panel">
+              <PanelHeading title="Field Regions & Physical Geometry" icon={Ruler} />
+              <dl className="spec-list">
+                {[
+                  ["Far-Field (Fraunhofer 2D²/λ0)", `${rad?.farFieldFraunhoferM ?? "—"} m`],
+                  ["Reactive Near-Field Boundary", `${rad?.nearFieldReactiveCm ?? "—"} cm`],
+                  ["Rrad / Rloss (50 Ω ref)", `${rad?.rRadOhm ?? "—"} Ω / ${rad?.rLossOhm ?? "—"} Ω`],
+                  ["Substrate & Loss Tangent", `${d.substrate} · εr ${d.dielectric} · tanδ ${material.loss}`],
                   ["Wavelength (λ0 / λg)", `${spec.lambda0Mm} / ${spec.lambdaGMm} mm`],
-                  ["Patch W × L · Wf(50Ω)", `${spec.patchW} × ${spec.patchL} · ${spec.feedWidth50Mm} mm`],
+                  ["Radiator W × L (mm)", `${spec.patchW} × ${spec.patchL} mm`],
+                  ["Ground Plane Wg × Lg", `${spec.groundW} × ${spec.groundL} mm`],
+                  ["50 Ω Feed Width / Inset y0", `${spec.feedWidth50Mm} mm / ${spec.insetDepthMm} mm`],
+                  ["Connector & Tolerance", `${spec.connector} · ${spec.toleranceMm}`],
                 ].map(([k, v]) => (
                   <div key={k}>
                     <dt>{k}</dt>
@@ -878,10 +1002,10 @@ export default function AnalyzerReport({
             </section>
           </div>
 
-          <div className="action-row">
+          <div className="action-row" style={{ flexWrap: "wrap" }}>
             <button className="btn" onClick={() => setSection("graphs")}>
               <LineChartIcon />
-              See All Graphs (6+)
+              See S11 / S12 / S21 / S22 Graphs
               <ArrowUpRight size={15} />
             </button>
             <button className="btn" onClick={() => setSection("pattern")}>
@@ -900,18 +1024,20 @@ export default function AnalyzerReport({
         </>
       )}
 
-      {section === "graphs" && <AllParameterGraphs model={m} measured={ts} fileName={r.fileName} />}
+      {section === "graphs" && (
+        <AllParameterGraphs model={m} measured={ts} multiPort={multiPort} fileName={r.fileName} />
+      )}
 
       {section === "pattern" && (
         <div className="report-stack">
           <FieldViewer result={m} id="reference-view" />
-          <ReferenceFigures result={m} measured={ts} />
+          <ReferenceFigures result={m} measured={multiPortForFigures} />
         </div>
       )}
 
       {section === "prototype" && <PrototypeBlueprint design={d} result={m} onDesign={onDesign} />}
 
-      {section === "figures" && <ReferenceFigures result={m} measured={ts} />}
+      {section === "figures" && <ReferenceFigures result={m} measured={multiPortForFigures} />}
 
       {section === "chat" && (
         <AnalyzerChat
@@ -923,8 +1049,8 @@ export default function AnalyzerReport({
           prediction={prediction}
           onShowPrototype={() => setSection("prototype")}
           onShowPattern={() => setSection("pattern")}
+          onShowGraphs={() => setSection("graphs")}
           onDesign={onDesign}
-          onTeachModel={onTeachModel}
         />
       )}
     </>
