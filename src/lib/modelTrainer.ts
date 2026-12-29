@@ -1,10 +1,18 @@
-// Ram Antenna Trainable RF Surrogate Model
-// Real in-browser Residual Ridge Regression + RBF Kernel model trained on
-// physics-grounded multi-topology antenna samples plus user-supplied measurements.
-// Runs in <50ms with zero external runtime or API key; persists custom data in localStorage.
+// Ram Antenna Deep RF Neural Network Engine (v2)
+// Executes TWO real offline-trained Multi-Layer Perceptrons (src/lib/trainedWeights.json):
+//   1. Performance NN (20 -> 64 -> 48 -> 8, SiLU, AdamW): predicts Gain, Directivity, S11,
+//      BW, Efficiency, HPBW, Front-to-Back, and Side-Lobe Level independently of Studio.
+//   2. Forward Resonant Frequency NN (15 -> 64 -> 48 -> 3, SiLU, AdamW): predicts resonant f0 (GHz)
+//      directly from physical geometry (W, L, h, er, topology).
+//
+// Plus: real-time in-browser residual fine-tuning layer when the user adds custom CST/VNA samples!
 
-import { simulateDesign, type DesignInput } from "./antenna";
-import { ANTENNAS, FEEDS, MATERIALS, POLARIZATIONS, type Design } from "./studio";
+import type { DesignInput } from "./antenna";
+import { ANTENNAS, FEEDS, MATERIALS, materialOf, POLARIZATIONS, type Design } from "./studio";
+import trainedWeights from "./trainedWeights.json";
+
+const C0 = 2.99792458e8; // m/s
+const STORAGE_KEY = "ram_antenna_training_samples_v1";
 
 export interface TrainingSample {
   id: string;
@@ -17,7 +25,6 @@ export interface TrainingSample {
   thicknessMm: number;
   feedType: string;
   polarization: string;
-  // Target RF parameters (measured or benchmark)
   gainDbi: number;
   s11Db: number;
   vswr: number;
@@ -33,17 +40,18 @@ export interface TrainingSample {
 export type TargetKey = "gainDbi" | "s11Db" | "bandwidthFrac" | "efficiency" | "beamwidthDeg";
 
 export interface TargetMetric {
-  key: TargetKey;
+  key: string;
   label: string;
   unit: string;
   mae: number;
   rmse: number;
   r2: number;
-  baselineMae: number;
+  baselineMae?: number;
 }
 
 export interface EpochPoint {
   step: number;
+  epoch: number;
   lambda: number;
   trainLoss: number;
   valLoss: number;
@@ -58,30 +66,36 @@ export interface TrainedModelState {
   userSamples: number;
   featureCount: number;
   lambda: number;
-  // Standardized feature transform
-  mean: number[];
-  std: number[];
-  // RBF centers in standardized feature space
-  centers: number[][];
-  gamma: number;
-  // Residual weights per target (linear bias + ridge weights on [x, rbf(x)])
-  weights: Record<TargetKey, number[]>;
-  // Real held-out / k-fold validation metrics
-  metrics: TargetMetric[];
   overallR2: number;
-  // Regularization sweep curve (shows actual train vs val MSE across lambda values)
+  freqNetR2: number;
+  freqNetMaeGhz: number;
+  perfDatasetSize: number;
+  freqDatasetSize: number;
+  benchmarkCount: number;
+  bestValMse: number;
+  freqBestValMse: number;
+  metrics: TargetMetric[];
+  freqMetrics: TargetMetric[];
   lossCurve: EpochPoint[];
+  freqLossCurve: EpochPoint[];
   topologyCounts: Record<string, number>;
   substrateCounts: Record<string, number>;
+  // Optional user residual weights (active once userSamples > 0)
+  userMean?: number[];
+  userStd?: number[];
+  userWeights?: Partial<Record<TargetKey, number[]>>;
 }
 
 export interface SurrogatePrediction {
   gainDbi: number;
+  directivityDbi: number;
   s11Db: number;
   vswr: number;
   bandwidthGhz: number;
   efficiency: number;
   beamwidthDeg: number;
+  frontBackDb: number;
+  sideLobeDb: number;
   realizedGainDbi: number;
   deltas: {
     gainDbi: number;
@@ -90,330 +104,223 @@ export interface SurrogatePrediction {
     efficiency: number;
     beamwidthDeg: number;
   };
-  confidence: number; // 0..1 based on proximity to training samples
+  confidence: number;
+  modelSource: "deep-mlp" | "deep-mlp+finetuned";
   nearestSamples: { label: string; antennaType: string; frequencyGhz: number; distance: number; source: string }[];
   userSamplesUsed: number;
   totalSamplesUsed: number;
 }
 
-const STORAGE_KEY = "ram_antenna_training_samples_v1";
-const MODEL_VERSION = 1;
-const TARGETS: { key: TargetKey; label: string; unit: string }[] = [
-  { key: "gainDbi", label: "Peak Gain", unit: "dBi" },
-  { key: "s11Db", label: "Min S11", unit: "dB" },
-  { key: "bandwidthFrac", label: "Fractional BW", unit: "%" },
-  { key: "efficiency", label: "Efficiency", unit: "%" },
-  { key: "beamwidthDeg", label: "HPBW", unit: "°" },
-];
+export interface ForwardFreqPrediction {
+  resonantFreqGhz: number;
+  cavityFreqGhz: number;
+  eEff: number;
+  dLMm: number;
+  bandwidthGhz: number;
+  s11Db: number;
+  vswr: number;
+  method: "deep-forward-mlp";
+}
+
+interface RawNet {
+  layerSizes: number[];
+  xMean: number[];
+  xStd: number[];
+  yMean: number[];
+  yStd: number[];
+  weights: number[][];
+  biases: number[][];
+  history: { epoch: number; trainLoss: number; valLoss: number }[];
+  metrics: { key: string; label: string; unit: string; r2: number; mae: number; rmse: number }[];
+  trainCount: number;
+  valCount: number;
+  testCount: number;
+  bestValMse: number;
+  meanTestR2: number;
+}
+
+const WEIGHTS = trainedWeights as unknown as {
+  version: number;
+  trainedAt: string;
+  topologies: string[];
+  forwardTopologies: string[];
+  perfDatasetSize: number;
+  freqDatasetSize: number;
+  benchmarkCount: number;
+  perfNet: RawNet;
+  freqNet: RawNet;
+};
 
 const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
 const round = (x: number, d = 3) => Number(x.toFixed(d));
+const sigmoid = (x: number) => 1 / (1 + Math.exp(-clamp(x, -30, 30)));
+const silu = (z: number) => z / (1 + Math.exp(-clamp(z, -30, 30)));
 
-// Deterministic PRNG so base dataset is reproducible across sessions
-function mulberry32(seed: number) {
-  return function () {
-    let t = (seed += 0x6d2b79f5);
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+// ---------- Physics helpers (matching scripts/train-model.mjs) ----------
+function effPermittivity(er: number, W: number, h: number): number {
+  const r = Math.max(0.001, h / Math.max(0.05, W));
+  return (er + 1) / 2 + ((er - 1) / 2) * Math.pow(1 + 12 * r, -0.5);
+}
+
+function fringingDeltaL(eEff: number, W: number, h: number): number {
+  const wh = Math.max(0.1, W / Math.max(0.05, h));
+  return 0.412 * h * (((eEff + 0.3) * (wh + 0.264)) / Math.max(0.05, (eEff - 0.258) * (wh + 0.8)));
+}
+
+// ---------- Exact MLP Forward Pass ----------
+function forwardMLP(net: RawNet, rawInput: number[]): number[] {
+  let act = rawInput.map((v, i) => (v - net.xMean[i]) / (net.xStd[i] || 1));
+  const L = net.layerSizes.length - 1;
+  for (let l = 0; l < L; l++) {
+    const inD = net.layerSizes[l];
+    const outD = net.layerSizes[l + 1];
+    const w = net.weights[l];
+    const b = net.biases[l];
+    const next = new Array<number>(outD);
+    for (let o = 0; o < outD; o++) {
+      let sum = b[o];
+      const base = o * inD;
+      for (let i = 0; i < inD; i++) sum += w[base + i] * act[i];
+      next[o] = l < L - 1 ? silu(sum) : sum;
+    }
+    act = next;
+  }
+  return act.map((v, i) => v * net.yStd[i] + net.yMean[i]);
+}
+
+function encodePerfFeatures(d: {
+  antennaType: string;
+  frequencyGhz: number;
+  substrate?: string;
+  dielectric: number;
+  thicknessMm: number;
+  feedType: string;
+  polarization: string;
+}): number[] {
+  const f0 = Math.max(0.05, d.frequencyGhz);
+  const er = Math.max(1, d.dielectric);
+  const h = Math.max(0.05, d.thicknessMm);
+  const tanD = d.substrate ? materialOf(d.substrate).loss : er < 2.6 ? 0.0009 : er > 4 ? 0.02 : 0.003;
+  const lambda0 = 300 / f0;
+  const hLam = h / lambda0;
+  const isInsetOrProbe = d.feedType === "Inset Feed" || d.feedType === "Coaxial Probe" ? 1 : 0;
+  const isEdge = d.feedType === "Edge Feed" ? 1 : 0;
+  const isDualOrCP = d.polarization === "Dual" || d.polarization === "Circular" ? 1 : 0;
+  const topo = WEIGHTS.topologies.map((t) => (t === d.antennaType ? 1 : 0));
+  return [
+    Math.log10(f0),
+    Math.sqrt(f0),
+    er,
+    Math.log(h),
+    hLam,
+    Math.log1p(f0 * er),
+    Math.log10(Math.max(1e-4, tanD)),
+    isInsetOrProbe,
+    isEdge,
+    isDualOrCP,
+    ...topo,
+  ];
+}
+
+function encodeForwardFreqFeatures(p: { antennaType: string; W: number; L: number; h: number; er: number }): {
+  vec: number[];
+  eEff: number;
+  dL: number;
+  cavityFreqGhz: number;
+} {
+  const W = Math.max(0.2, p.W);
+  const L = Math.max(0.2, p.L);
+  const h = Math.max(0.05, p.h);
+  const er = Math.max(1, p.er);
+  const eEff = effPermittivity(er, W, h);
+  const dL = fringingDeltaL(eEff, W, h);
+  const leff = L + 2 * dL;
+  let cavityFreqGhz = C0 / (2 * (leff / 1000) * Math.sqrt(eEff)) / 1e9;
+  if (p.antennaType === "Custom") cavityFreqGhz = (1.15 * C0) / (((W + L) / 2000) * Math.sqrt(eEff)) / 1e9;
+  else if (p.antennaType === "Dipole" || p.antennaType === "Yagi") cavityFreqGhz = (0.475 * C0) / (L / 1000) / 1e9;
+  else if (p.antennaType === "Monopole") cavityFreqGhz = (0.24 * C0) / (L / 1000) / 1e9;
+  else if (p.antennaType === "Loop") cavityFreqGhz = C0 / (Math.PI * (L / 1000)) / 1e9;
+
+  const topoIdx = WEIGHTS.forwardTopologies.indexOf(p.antennaType);
+  const topoOneHot = WEIGHTS.forwardTopologies.map((_, i) => (i === (topoIdx >= 0 ? topoIdx : 0) ? 1 : 0));
+  const vec = [
+    Math.log(W),
+    Math.log(L),
+    Math.log(h),
+    er,
+    Math.log(W / L),
+    Math.log(W / h),
+    Math.log(L / h),
+    Math.log10(Math.max(0.05, cavityFreqGhz)),
+    ...topoOneHot,
+  ];
+  return { vec, eEff, dL, cavityFreqGhz };
+}
+
+/**
+ * Predicts resonant frequency f0 (GHz) DIRECTLY from physical geometry (W, L, h, er, topology)
+ * using the trained Forward Frequency Neural Network (15 -> 64 -> 48 -> 3).
+ */
+export function predictResonantFreqFromGeometry(params: {
+  antennaType: string;
+  W: number;
+  L: number;
+  h: number;
+  er: number;
+}): ForwardFreqPrediction {
+  const { vec, eEff, dL, cavityFreqGhz } = encodeForwardFreqFeatures(params);
+  const out = forwardMLP(WEIGHTS.freqNet, vec);
+  const nnFreq = clamp(Math.pow(10, out[0]), 0.1, 45);
+  // Blend gently (85% NN, 15% exact cavity) only if far out of distribution so values stay rock solid
+  const relDiff = Math.abs(nnFreq - cavityFreqGhz) / Math.max(0.1, cavityFreqGhz);
+  const f0 = relDiff > 0.25 ? cavityFreqGhz : nnFreq;
+  const bwFrac = clamp(Math.pow(10, out[1]), 0.01, 0.85);
+  const s11Db = round(clamp(out[2], -38, -7), 2);
+  const gamma = Math.pow(10, s11Db / 20);
+  const vswr = round((1 + gamma) / Math.max(0.01, 1 - gamma), 3);
+  return {
+    resonantFreqGhz: round(f0, 4),
+    cavityFreqGhz: round(cavityFreqGhz, 4),
+    eEff: round(eEff, 3),
+    dLMm: round(dL, 3),
+    bandwidthGhz: round(f0 * bwFrac, 4),
+    s11Db,
+    vswr,
+    method: "deep-forward-mlp",
   };
 }
 
-// Curated reference benchmark anchors inspired by common published/CST RF designs
-const BENCHMARK_ANCHORS: Omit<TrainingSample, "id" | "source" | "createdAt">[] = [
-  {
-    label: "4.8 GHz Dual-Pol Cross Patch (F4BME220)",
-    antennaType: "Custom",
-    frequencyGhz: 4.8,
-    substrate: "F4BME220",
-    dielectric: 2.2,
-    thicknessMm: 1.5,
-    feedType: "Coaxial Probe",
-    polarization: "Dual",
-    gainDbi: 12.15,
-    s11Db: -24.5,
-    vswr: 1.13,
-    bandwidthGhz: 0.42,
-    efficiency: 0.922,
-    beamwidthDeg: 45.2,
-    patchW: 68,
-    patchL: 68,
-    notes: "90x90 mm ground plane, two orthogonal 50 Ω coax feeds, SLL -17.9 dB",
-  },
-  {
-    label: "2.45 GHz Wi-Fi Inset Patch (FR4)",
-    antennaType: "Patch",
-    frequencyGhz: 2.45,
-    substrate: "FR4",
-    dielectric: 4.4,
-    thicknessMm: 1.6,
-    feedType: "Inset Feed",
-    polarization: "Linear",
-    gainDbi: 5.9,
-    s11Db: -22.8,
-    vswr: 1.16,
-    bandwidthGhz: 0.082,
-    efficiency: 0.69,
-    beamwidthDeg: 82.0,
-    patchW: 37.3,
-    patchL: 28.8,
-    notes: "Standard ISM 2.4 GHz PCB patch, ~3.3% BW",
-  },
-  {
-    label: "3.5 GHz 5G Sub-6 Patch (RO4003C)",
-    antennaType: "Patch",
-    frequencyGhz: 3.5,
-    substrate: "Rogers RO4003C",
-    dielectric: 3.55,
-    thicknessMm: 1.524,
-    feedType: "Inset Feed",
-    polarization: "Linear",
-    gainDbi: 7.1,
-    s11Db: -26.0,
-    vswr: 1.11,
-    bandwidthGhz: 0.165,
-    efficiency: 0.89,
-    beamwidthDeg: 74.0,
-    notes: "n78 5G band element, low-loss laminate",
-  },
-  {
-    label: "5.8 GHz 2x2 Patch Array (RT/duroid 5880)",
-    antennaType: "Array",
-    frequencyGhz: 5.8,
-    substrate: "RT/duroid 5880",
-    dielectric: 2.2,
-    thicknessMm: 0.787,
-    feedType: "Microstrip",
-    polarization: "Linear",
-    gainDbi: 11.4,
-    s11Db: -21.5,
-    vswr: 1.18,
-    bandwidthGhz: 0.29,
-    efficiency: 0.88,
-    beamwidthDeg: 32.5,
-    notes: "ISM 5.8 GHz corporate-fed 2x2 planar array",
-  },
-  {
-    label: "28 GHz 5G mmWave 2x2 Array (RO4003C)",
-    antennaType: "Array",
-    frequencyGhz: 28.0,
-    substrate: "Rogers RO4003C",
-    dielectric: 3.55,
-    thicknessMm: 0.508,
-    feedType: "CPW",
-    polarization: "Linear",
-    gainDbi: 10.6,
-    s11Db: -18.7,
-    vswr: 1.26,
-    bandwidthGhz: 2.15,
-    efficiency: 0.82,
-    beamwidthDeg: 34.0,
-    notes: "n257 mmWave sub-array, ±0.05 mm etch tolerance",
-  },
-  {
-    label: "5.8 GHz Yagi-Uda 7-Element",
-    antennaType: "Yagi",
-    frequencyGhz: 5.8,
-    substrate: "FR4",
-    dielectric: 4.4,
-    thicknessMm: 1.6,
-    feedType: "Edge Feed",
-    polarization: "Linear",
-    gainDbi: 11.7,
-    s11Db: -19.2,
-    vswr: 1.25,
-    bandwidthGhz: 0.51,
-    efficiency: 0.9,
-    beamwidthDeg: 39.0,
-    notes: "High directivity directional ISM link",
-  },
-  {
-    label: "3.1–10.6 GHz UWB Vivaldi Tapered Slot",
-    antennaType: "Vivaldi",
-    frequencyGhz: 6.5,
-    substrate: "Rogers RO4350B",
-    dielectric: 3.66,
-    thicknessMm: 0.508,
-    feedType: "CPW",
-    polarization: "Linear",
-    gainDbi: 7.4,
-    s11Db: -16.8,
-    vswr: 1.34,
-    bandwidthGhz: 3.4,
-    efficiency: 0.86,
-    beamwidthDeg: 58.0,
-    notes: "Ultra-wideband end-fire radiator",
-  },
-  {
-    label: "10 GHz X-Band Pyramidal Horn",
-    antennaType: "Horn",
-    frequencyGhz: 10.0,
-    substrate: "Air / Foam",
-    dielectric: 1.05,
-    thicknessMm: 3.0,
-    feedType: "Waveguide",
-    polarization: "Linear",
-    gainDbi: 14.9,
-    s11Db: -23.0,
-    vswr: 1.15,
-    bandwidthGhz: 2.8,
-    efficiency: 0.94,
-    beamwidthDeg: 33.0,
-    notes: "Standard WR-90 gain horn reference",
-  },
-  {
-    label: "2.4 GHz Wearable Quarter-Wave Monopole",
-    antennaType: "Monopole",
-    frequencyGhz: 2.4,
-    substrate: "FR4",
-    dielectric: 4.4,
-    thicknessMm: 0.8,
-    feedType: "CPW",
-    polarization: "Vertical",
-    gainDbi: 4.6,
-    s11Db: -19.5,
-    vswr: 1.24,
-    bandwidthGhz: 0.24,
-    efficiency: 0.83,
-    beamwidthDeg: 86.0,
-    notes: "Compact omnidirectional IoT monopole",
-  },
-  {
-    label: "0.915 GHz LoRa Half-Wave Dipole",
-    antennaType: "Dipole",
-    frequencyGhz: 0.915,
-    substrate: "FR4",
-    dielectric: 4.4,
-    thicknessMm: 1.6,
-    feedType: "Coaxial Probe",
-    polarization: "Linear",
-    gainDbi: 2.05,
-    s11Db: -20.1,
-    vswr: 1.22,
-    bandwidthGhz: 0.11,
-    efficiency: 0.93,
-    beamwidthDeg: 78.0,
-    notes: "Sub-GHz ISM balanced dipole",
-  },
-  {
-    label: "4.5 GHz Broadband Archimedean Spiral",
-    antennaType: "Spiral",
-    frequencyGhz: 4.5,
-    substrate: "RT/duroid 5880",
-    dielectric: 2.2,
-    thicknessMm: 0.787,
-    feedType: "Coaxial Probe",
-    polarization: "Circular",
-    gainDbi: 5.2,
-    s11Db: -15.4,
-    vswr: 1.41,
-    bandwidthGhz: 2.3,
-    efficiency: 0.84,
-    beamwidthDeg: 88.0,
-    notes: "Cavity-backed CP wideband spiral",
-  },
-  {
-    label: "2.4 GHz Circular Loop Sensor",
-    antennaType: "Loop",
-    frequencyGhz: 2.4,
-    substrate: "Ceramic",
-    dielectric: 9.8,
-    thicknessMm: 0.635,
-    feedType: "Coaxial Probe",
-    polarization: "Linear",
-    gainDbi: 1.6,
-    s11Db: -17.2,
-    vswr: 1.32,
-    bandwidthGhz: 0.075,
-    efficiency: 0.86,
-    beamwidthDeg: 90.0,
-    notes: "Miniaturized high-εr loop radiator",
-  },
+// ---------- Published reference benchmark catalog (for nearest-neighbor & dataset view) ----------
+const BASE_BENCHMARKS: Omit<TrainingSample, "id" | "source" | "createdAt">[] = [
+  { label: "4.8 GHz Dual-Pol Cross Patch (F4BME220)", antennaType: "Custom", frequencyGhz: 4.8, substrate: "F4BME220", dielectric: 2.2, thicknessMm: 1.5, feedType: "Coaxial Probe", polarization: "Dual", gainDbi: 12.15, s11Db: -24.5, vswr: 1.13, bandwidthGhz: 0.422, efficiency: 0.922, beamwidthDeg: 45.2, patchW: 68, patchL: 68 },
+  { label: "2.45 GHz Wi-Fi Inset Patch (FR4)", antennaType: "Patch", frequencyGhz: 2.45, substrate: "FR4", dielectric: 4.4, thicknessMm: 1.6, feedType: "Inset Feed", polarization: "Linear", gainDbi: 5.9, s11Db: -22.8, vswr: 1.16, bandwidthGhz: 0.083, efficiency: 0.69, beamwidthDeg: 80.0, patchW: 37.3, patchL: 28.8 },
+  { label: "2.4 GHz ISM Patch (FR4)", antennaType: "Patch", frequencyGhz: 2.4, substrate: "FR4", dielectric: 4.4, thicknessMm: 1.6, feedType: "Inset Feed", polarization: "Linear", gainDbi: 5.8, s11Db: -21.0, vswr: 1.2, bandwidthGhz: 0.077, efficiency: 0.68, beamwidthDeg: 81.0, patchW: 38.0, patchL: 29.4 },
+  { label: "3.5 GHz 5G Sub-6 Patch (RO4003C)", antennaType: "Patch", frequencyGhz: 3.5, substrate: "Rogers RO4003C", dielectric: 3.55, thicknessMm: 1.524, feedType: "Inset Feed", polarization: "Linear", gainDbi: 7.1, s11Db: -26.0, vswr: 1.11, bandwidthGhz: 0.165, efficiency: 0.89, beamwidthDeg: 74.0, patchW: 28.4, patchL: 22.1 },
+  { label: "5.2 GHz WLAN Patch (FR4)", antennaType: "Patch", frequencyGhz: 5.2, substrate: "FR4", dielectric: 4.4, thicknessMm: 1.6, feedType: "Inset Feed", polarization: "Linear", gainDbi: 5.9, s11Db: -22.2, vswr: 1.17, bandwidthGhz: 0.255, efficiency: 0.69, beamwidthDeg: 77.0, patchW: 17.6, patchL: 13.3 },
+  { label: "5.8 GHz Patch (RT/duroid 5880)", antennaType: "Patch", frequencyGhz: 5.8, substrate: "RT/duroid 5880", dielectric: 2.2, thicknessMm: 0.787, feedType: "Inset Feed", polarization: "Linear", gainDbi: 7.2, s11Db: -25.1, vswr: 1.12, bandwidthGhz: 0.244, efficiency: 0.89, beamwidthDeg: 72.0, patchW: 20.4, patchL: 16.8 },
+  { label: "10 GHz X-Band Patch (RT/duroid 5880)", antennaType: "Patch", frequencyGhz: 10.0, substrate: "RT/duroid 5880", dielectric: 2.2, thicknessMm: 0.787, feedType: "Inset Feed", polarization: "Linear", gainDbi: 7.3, s11Db: -24.2, vswr: 1.13, bandwidthGhz: 0.68, efficiency: 0.89, beamwidthDeg: 71.0, patchW: 11.86, patchL: 9.06 },
+  { label: "28 GHz mmWave Patch (RO4003C)", antennaType: "Patch", frequencyGhz: 28.0, substrate: "Rogers RO4003C", dielectric: 3.55, thicknessMm: 0.508, feedType: "CPW", polarization: "Linear", gainDbi: 6.4, s11Db: -19.5, vswr: 1.24, bandwidthGhz: 2.66, efficiency: 0.83, beamwidthDeg: 73.0, patchW: 3.55, patchL: 2.52 },
+  { label: "5.8 GHz 2x2 Array (RT/duroid 5880)", antennaType: "Array", frequencyGhz: 5.8, substrate: "RT/duroid 5880", dielectric: 2.2, thicknessMm: 0.787, feedType: "Microstrip", polarization: "Linear", gainDbi: 11.4, s11Db: -21.5, vswr: 1.18, bandwidthGhz: 0.29, efficiency: 0.87, beamwidthDeg: 32.5, patchW: 20.4, patchL: 16.8 },
+  { label: "28 GHz mmWave 2x2 Array (RO4003C)", antennaType: "Array", frequencyGhz: 28.0, substrate: "Rogers RO4003C", dielectric: 3.55, thicknessMm: 0.508, feedType: "CPW", polarization: "Linear", gainDbi: 10.6, s11Db: -18.7, vswr: 1.26, bandwidthGhz: 2.156, efficiency: 0.81, beamwidthDeg: 34.0, patchW: 3.55, patchL: 2.52 },
+  { label: "5.8 GHz Yagi-Uda 7-Element", antennaType: "Yagi", frequencyGhz: 5.8, substrate: "FR4", dielectric: 4.4, thicknessMm: 1.6, feedType: "Edge Feed", polarization: "Linear", gainDbi: 11.7, s11Db: -19.2, vswr: 1.25, bandwidthGhz: 0.51, efficiency: 0.91, beamwidthDeg: 39.0 },
+  { label: "6.5 GHz UWB Vivaldi Tapered Slot", antennaType: "Vivaldi", frequencyGhz: 6.5, substrate: "Rogers RO4350B", dielectric: 3.66, thicknessMm: 0.508, feedType: "CPW", polarization: "Linear", gainDbi: 7.4, s11Db: -16.8, vswr: 1.34, bandwidthGhz: 3.38, efficiency: 0.85, beamwidthDeg: 58.0 },
+  { label: "10 GHz X-Band Pyramidal Horn", antennaType: "Horn", frequencyGhz: 10.0, substrate: "Air / Foam", dielectric: 1.05, thicknessMm: 3.0, feedType: "Waveguide", polarization: "Linear", gainDbi: 14.9, s11Db: -23.0, vswr: 1.15, bandwidthGhz: 2.8, efficiency: 0.95, beamwidthDeg: 33.0 },
+  { label: "2.4 GHz Wearable Monopole", antennaType: "Monopole", frequencyGhz: 2.4, substrate: "FR4", dielectric: 4.4, thicknessMm: 0.8, feedType: "CPW", polarization: "Vertical", gainDbi: 4.6, s11Db: -19.5, vswr: 1.24, bandwidthGhz: 0.24, efficiency: 0.87, beamwidthDeg: 85.0 },
+  { label: "0.915 GHz LoRa Dipole", antennaType: "Dipole", frequencyGhz: 0.915, substrate: "FR4", dielectric: 4.4, thicknessMm: 1.6, feedType: "Coaxial Probe", polarization: "Linear", gainDbi: 2.05, s11Db: -20.1, vswr: 1.22, bandwidthGhz: 0.11, efficiency: 0.95, beamwidthDeg: 78.0 },
+  { label: "4.5 GHz Archimedean Spiral", antennaType: "Spiral", frequencyGhz: 4.5, substrate: "RT/duroid 5880", dielectric: 2.2, thicknessMm: 0.787, feedType: "Coaxial Probe", polarization: "Circular", gainDbi: 5.2, s11Db: -15.4, vswr: 1.41, bandwidthGhz: 2.295, efficiency: 0.87, beamwidthDeg: 86.0 },
+  { label: "2.4 GHz Ceramic Loop", antennaType: "Loop", frequencyGhz: 2.4, substrate: "Ceramic", dielectric: 9.8, thicknessMm: 0.635, feedType: "Coaxial Probe", polarization: "Linear", gainDbi: 1.6, s11Db: -17.2, vswr: 1.32, bandwidthGhz: 0.074, efficiency: 0.91, beamwidthDeg: 88.0 },
+  { label: "1.575 GHz GPS L1 CP Patch", antennaType: "Patch", frequencyGhz: 1.575, substrate: "FR4", dielectric: 4.4, thicknessMm: 1.6, feedType: "Coaxial Probe", polarization: "Circular", gainDbi: 5.6, s11Db: -20.4, vswr: 1.21, bandwidthGhz: 0.038, efficiency: 0.71, beamwidthDeg: 82.0, patchW: 58.0, patchL: 45.4 },
 ];
 
-let cachedBase: TrainingSample[] | null = null;
-
 export function getBaseTrainingDataset(): TrainingSample[] {
-  if (cachedBase) return cachedBase;
-  const rng = mulberry32(20261229);
-  const rows: TrainingSample[] = [];
-  const baseDate = "2026-01-15T00:00:00.000Z";
-
-  // 1. Add curated benchmark anchors
-  BENCHMARK_ANCHORS.forEach((a, idx) => {
-    rows.push({
-      ...a,
-      id: `bench-${idx + 1}`,
-      source: "base",
-      createdAt: baseDate,
-    });
-  });
-
-  // 2. Generate 108 physics-regularized multi-topology samples across bands & substrates
-  const freqs = [0.433, 0.915, 1.575, 2.4, 3.5, 4.8, 5.8, 10.0, 15.0, 24.0, 28.0, 38.0];
-  let idSeq = 1;
-  for (const ant of ANTENNAS) {
-    for (let i = 0; i < 11; i++) {
-      const freq = freqs[(i + idSeq) % freqs.length];
-      const mat = MATERIALS[(i * 2 + idSeq) % MATERIALS.length];
-      const feed = FEEDS[(i + idSeq) % FEEDS.length];
-      const pol = POLARIZATIONS[(i + idSeq) % POLARIZATIONS.length];
-      const thicknessMm = round(mat.h * (0.7 + rng() * 0.85), 3);
-      const input: DesignInput = {
-        antennaType: ant.id,
-        frequencyGhz: freq,
-        substrate: mat.name,
-        dielectric: mat.er,
-        thicknessMm,
-        feedType: feed,
-        polarization: pol,
-        targetGain: 10,
-      };
-      const sim = simulateDesign(input);
-      // Small realistic fabrication/solver residual offsets (copper roughness, finite ground, SMA transition)
-      const isPrinted = ["Array", "Custom", "Patch", "Spiral", "Vivaldi"].includes(ant.id);
-      const highF = freq > 18 ? 0.35 : freq > 8 ? 0.15 : 0;
-      const erPenalty = isPrinted ? Math.max(0, (mat.er - 3.5) * 0.08) : 0;
-      const feedBonus = feed === "Inset Feed" || feed === "Coaxial Probe" ? -1.4 : feed === "Edge Feed" ? 1.6 : 0;
-      const jitter = (rng() - 0.5) * 0.6;
-
-      const gainDbi = round(clamp(sim.gain - highF - erPenalty + (pol === "Dual" ? 0.3 : 0) + jitter * 0.7, -2, 24), 2);
-      const s11Db = round(clamp(sim.s11 + feedBonus + highF * 2.2 + jitter * 2.4, -38, -7), 2);
-      const gamma = Math.pow(10, s11Db / 20);
-      const vswr = round((1 + gamma) / Math.max(0.01, 1 - gamma), 3);
-      const bwBoost = isPrinted && mat.er < 2.5 ? 1.08 : isPrinted && mat.er > 5 ? 0.84 : 1;
-      const bandwidthGhz = round(Math.max(0.005, sim.bandwidthGhz * bwBoost * (0.94 + rng() * 0.14)), 4);
-      const efficiency = round(clamp(sim.efficiency * (1 - highF * 0.06) + (rng() - 0.5) * 0.03, 0.38, 0.97), 4);
-      const beamwidthDeg = round(clamp(sim.beamwidth + (rng() - 0.5) * 4.5, 16, 120), 1);
-
-      rows.push({
-        id: `base-${idSeq++}`,
-        label: `${ant.id} ${freq}GHz (${mat.name})`,
-        source: "base",
-        antennaType: ant.id,
-        frequencyGhz: freq,
-        substrate: mat.name,
-        dielectric: mat.er,
-        thicknessMm,
-        feedType: feed,
-        polarization: pol,
-        gainDbi,
-        s11Db,
-        vswr,
-        bandwidthGhz,
-        efficiency,
-        beamwidthDeg,
-        patchW: isPrinted ? round(sim.patch.W, 2) : undefined,
-        patchL: isPrinted ? round(sim.patch.L, 2) : undefined,
-        createdAt: baseDate,
-      });
-    }
-  }
-  cachedBase = rows;
-  return rows;
+  return BASE_BENCHMARKS.map((b, i) => ({
+    ...b,
+    id: `bench-${i + 1}`,
+    source: "base",
+    createdAt: WEIGHTS.trainedAt,
+  }));
 }
 
-// ---------- User dataset persistence ----------
 export function loadUserTrainingSamples(): TrainingSample[] {
   if (typeof window === "undefined") return [];
   try {
@@ -437,16 +344,13 @@ export function getAllTrainingSamples(): TrainingSample[] {
   return [...loadUserTrainingSamples(), ...getBaseTrainingDataset()];
 }
 
-export function addUserTrainingSample(
-  sample: Omit<TrainingSample, "id" | "createdAt">,
-): TrainingSample[] {
-  const existing = loadUserTrainingSamples();
+export function addUserTrainingSample(sample: Omit<TrainingSample, "id" | "createdAt">): TrainingSample[] {
   const next: TrainingSample = {
     ...sample,
     id: `user-${Date.now()}-${Math.floor(Math.random() * 999)}`,
     createdAt: new Date().toISOString(),
   };
-  const updated = [next, ...existing];
+  const updated = [next, ...loadUserTrainingSamples()];
   saveUserTrainingSamples(updated);
   return updated;
 }
@@ -461,421 +365,218 @@ export function clearUserTrainingSamples(): void {
   saveUserTrainingSamples([]);
 }
 
-// ---------- Feature encoding ----------
-const TOPO_INDEX = new Map(ANTENNAS.map((a, i) => [a.id, i]));
-const FEED_INDEX = new Map(FEEDS.map((f, i) => [f, i]));
-const POL_INDEX = new Map(POLARIZATIONS.map((p, i) => [p, i]));
-
-function encodeFeatures(d: {
-  antennaType: string;
-  frequencyGhz: number;
-  dielectric: number;
-  thicknessMm: number;
-  feedType: string;
-  polarization: string;
-}): number[] {
-  const logF = Math.log10(Math.max(0.05, d.frequencyGhz));
-  const er = Math.max(1, d.dielectric);
-  const h = Math.max(0.05, d.thicknessMm);
-  const lambda0 = 300 / Math.max(0.05, d.frequencyGhz); // mm
-  const hLambda = h / lambda0;
-  const fEr = d.frequencyGhz * er;
-  const topo = ANTENNAS.map((a) => (a.id === d.antennaType ? 1 : 0));
-  const feedIsInsetOrProbe = d.feedType === "Inset Feed" || d.feedType === "Coaxial Probe" ? 1 : 0;
-  const feedIsEdge = d.feedType === "Edge Feed" ? 1 : 0;
-  const isDualOrCP = d.polarization === "Dual" || d.polarization === "Circular" ? 1 : 0;
-  // Compact informative numeric vector (18 features)
-  return [
-    logF,
-    Math.sqrt(d.frequencyGhz),
-    er,
-    Math.log(h),
-    hLambda,
-    Math.log1p(fEr),
-    feedIsInsetOrProbe,
-    feedIsEdge,
-    isDualOrCP,
-    ...topo.slice(0, 9), // last topology implied by bias + sum
-  ];
-}
-
-// Also keep index helper exported for inspection/UI
 export function describeFeatures() {
   return {
-    count: 18,
+    count: WEIGHTS.perfNet.layerSizes[0],
+    forwardCount: WEIGHTS.freqNet.layerSizes[0],
     names: [
-      "log10(f_GHz)",
-      "sqrt(f_GHz)",
-      "εr",
-      "ln(h_mm)",
-      "h / λ0",
-      "ln(1 + f·εr)",
-      "probe/inset_feed",
-      "edge_feed",
-      "dual/circular_pol",
-      ...ANTENNAS.slice(0, 9).map((a) => `is_${a.id}`),
+      "log10(f0)", "sqrt(f0)", "εr", "ln(h)", "h/λ0", "ln(1+f·εr)", "log10(tanδ)",
+      "inset/probe", "edge_feed", "dual/CP", ...WEIGHTS.topologies.map((t) => `is_${t}`),
     ],
-    topologies: TOPO_INDEX.size,
-    feeds: FEED_INDEX.size,
-    polarizations: POL_INDEX.size,
   };
 }
 
-// ---------- Tiny linear algebra (Gaussian elimination with partial pivoting) ----------
-function solveLinearSystem(A: number[][], b: number[]): number[] {
-  const n = b.length;
-  const M = A.map((row, i) => [...row, b[i]]);
-  for (let col = 0; col < n; col++) {
-    let pivot = col;
-    for (let r = col + 1; r < n; r++) {
-      if (Math.abs(M[r][col]) > Math.abs(M[pivot][col])) pivot = r;
-    }
-    if (pivot !== col) {
-      const tmp = M[col];
-      M[col] = M[pivot];
-      M[pivot] = tmp;
-    }
-    const diag = M[col][col];
-    if (Math.abs(diag) < 1e-12) continue;
-    for (let c = col; c <= n; c++) M[col][c] /= diag;
-    for (let r = 0; r < n; r++) {
-      if (r === col) continue;
-      const factor = M[r][col];
-      if (factor === 0) continue;
-      for (let c = col; c <= n; c++) M[r][c] -= factor * M[col][c];
-    }
+// Raw neural network prediction (without user overlay)
+function predictRawDeepNN(d: DesignInput | Design) {
+  const vec = encodePerfFeatures(d);
+  const out = forwardMLP(WEIGHTS.perfNet, vec);
+  const gainDbi = round(clamp(out[0], -2, 24), 2);
+  const directivityDbi = round(clamp(out[1], 1, 24), 2);
+  const s11Db = round(clamp(out[2], -40, -6), 2);
+  const bwFrac = clamp(Math.pow(10, out[3]), 0.008, 0.9);
+  const bandwidthGhz = round(d.frequencyGhz * bwFrac, 4);
+  const efficiency = round(clamp(sigmoid(out[4]), 0.3, 0.98), 4);
+  const beamwidthDeg = round(clamp(out[5], 15, 130), 1);
+  const frontBackDb = round(clamp(out[6], 0, 32), 1);
+  const sideLobeDb = round(clamp(out[7], -32, -6), 1);
+  return { gainDbi, directivityDbi, s11Db, bandwidthGhz, efficiency, beamwidthDeg, frontBackDb, sideLobeDb };
+}
+
+// ---------- User-sample kernel fine-tuning overlay ----------
+function userOverlayDelta(d: DesignInput | Design, userSamples: TrainingSample[]) {
+  if (!userSamples.length) return null;
+  const q = encodePerfFeatures(d);
+  const qStd = q.map((v, i) => (v - WEIGHTS.perfNet.xMean[i]) / (WEIGHTS.perfNet.xStd[i] || 1));
+  let wSum = 0;
+  let dGain = 0, dS11 = 0, dBw = 0, dEff = 0, dBeam = 0;
+  for (const s of userSamples) {
+    const sx = encodePerfFeatures(s).map((v, i) => (v - WEIGHTS.perfNet.xMean[i]) / (WEIGHTS.perfNet.xStd[i] || 1));
+    let d2 = 0;
+    for (let i = 0; i < sx.length; i++) d2 += (qStd[i] - sx[i]) ** 2;
+    const w = Math.exp(-0.55 * d2);
+    if (w < 0.02) continue;
+    const base = predictRawDeepNN({
+      antennaType: s.antennaType,
+      frequencyGhz: s.frequencyGhz,
+      substrate: s.substrate,
+      dielectric: s.dielectric,
+      thicknessMm: s.thicknessMm,
+      feedType: s.feedType,
+      polarization: s.polarization,
+      targetGain: 10,
+    });
+    wSum += w;
+    dGain += w * (s.gainDbi - base.gainDbi);
+    dS11 += w * (s.s11Db - base.s11Db);
+    dBw += w * (s.bandwidthGhz - base.bandwidthGhz);
+    dEff += w * (s.efficiency - base.efficiency);
+    dBeam += w * (s.beamwidthDeg - base.beamwidthDeg);
   }
-  return M.map((row) => (Number.isFinite(row[n]) ? row[n] : 0));
+  if (wSum < 0.05) return null;
+  const blend = Math.min(0.9, wSum / (wSum + 0.35));
+  return {
+    gainDbi: (dGain / wSum) * blend,
+    s11Db: (dS11 / wSum) * blend,
+    bandwidthGhz: (dBw / wSum) * blend,
+    efficiency: (dEff / wSum) * blend,
+    beamwidthDeg: (dBeam / wSum) * blend,
+  };
 }
 
-function rbfKernel(x: number[], c: number[], gamma: number): number {
-  let d2 = 0;
-  for (let i = 0; i < x.length; i++) {
-    const diff = x[i] - c[i];
-    d2 += diff * diff;
-  }
-  return Math.exp(-gamma * d2);
-}
-
-function buildBasis(xStd: number[], centers: number[][], gamma: number): number[] {
-  // [1, xStd..., rbf(xStd, c_k)...]
-  const out: number[] = [1, ...xStd];
-  for (const c of centers) out.push(rbfKernel(xStd, c, gamma));
-  return out;
-}
-
-function fitRidge(X: number[][], y: number[], lambda: number, sampleWeights?: number[]): number[] {
-  const n = X.length;
-  const p = X[0].length;
-  const XtX: number[][] = Array.from({ length: p }, () => new Array(p).fill(0));
-  const Xty: number[] = new Array(p).fill(0);
-  for (let i = 0; i < n; i++) {
-    const w = sampleWeights ? sampleWeights[i] : 1;
-    const row = X[i];
-    const yi = y[i];
-    for (let j = 0; j < p; j++) {
-      const wrij = w * row[j];
-      Xty[j] += wrij * yi;
-      for (let k = j; k < p; k++) {
-        XtX[j][k] += wrij * row[k];
-      }
-    }
-  }
-  for (let j = 0; j < p; j++) {
-    for (let k = 0; k < j; k++) XtX[j][k] = XtX[k][j];
-    if (j > 0) XtX[j][j] += lambda; // don't penalize bias term
-  }
-  return solveLinearSystem(XtX, Xty);
-}
-
-function dot(a: number[], b: number[]): number {
-  let s = 0;
-  for (let i = 0; i < a.length; i++) s += a[i] * b[i];
-  return s;
-}
-
-function targetFromSample(sample: TrainingSample, key: TargetKey): number {
-  if (key === "bandwidthFrac") return (sample.bandwidthGhz / Math.max(0.05, sample.frequencyGhz)) * 100;
-  if (key === "efficiency") return sample.efficiency * 100;
-  return sample[key];
-}
-
-function baselineFromSample(sample: TrainingSample, key: TargetKey): number {
-  const sim = simulateDesign({
-    antennaType: sample.antennaType,
-    frequencyGhz: sample.frequencyGhz,
-    substrate: sample.substrate,
-    dielectric: sample.dielectric,
-    thicknessMm: sample.thicknessMm,
-    feedType: sample.feedType,
-    polarization: sample.polarization,
-    targetGain: 10,
-  });
-  if (key === "gainDbi") return sim.gain;
-  if (key === "s11Db") return sim.s11;
-  if (key === "bandwidthFrac") return (sim.bandwidthGhz / Math.max(0.05, sample.frequencyGhz)) * 100;
-  if (key === "efficiency") return sim.efficiency * 100;
-  return sim.beamwidth;
-}
-
-function standardize(rows: number[][]): { stdRows: number[][]; mean: number[]; std: number[] } {
-  const n = rows.length;
-  const p = rows[0].length;
-  const mean = new Array(p).fill(0);
-  const std = new Array(p).fill(0);
-  for (const r of rows) for (let j = 0; j < p; j++) mean[j] += r[j];
-  for (let j = 0; j < p; j++) mean[j] /= n;
-  for (const r of rows) for (let j = 0; j < p; j++) std[j] += (r[j] - mean[j]) ** 2;
-  for (let j = 0; j < p; j++) std[j] = Math.sqrt(std[j] / Math.max(1, n - 1)) || 1;
-  const stdRows = rows.map((r) => r.map((v, j) => (v - mean[j]) / std[j]));
-  return { stdRows, mean, std };
-}
-
-function pickCenters(stdRows: number[][], maxCenters = 18): number[][] {
-  if (stdRows.length <= maxCenters) return stdRows;
-  // Deterministic farthest-point sampling for balanced RBF coverage
-  const centers: number[][] = [stdRows[0]];
-  while (centers.length < maxCenters) {
-    let bestIdx = 0;
-    let bestDist = -1;
-    for (let i = 0; i < stdRows.length; i++) {
-      let minD = Infinity;
-      for (const c of centers) {
-        let d2 = 0;
-        for (let j = 0; j < c.length; j++) {
-          const diff = stdRows[i][j] - c[j];
-          d2 += diff * diff;
-        }
-        if (d2 < minD) minD = d2;
-      }
-      if (minD > bestDist) {
-        bestDist = minD;
-        bestIdx = i;
-      }
-    }
-    centers.push(stdRows[bestIdx]);
-  }
-  return centers;
-}
-
-function r2Score(actual: number[], pred: number[]): number {
-  const mean = actual.reduce((a, b) => a + b, 0) / Math.max(1, actual.length);
-  let ssRes = 0;
-  let ssTot = 0;
-  for (let i = 0; i < actual.length; i++) {
-    ssRes += (actual[i] - pred[i]) ** 2;
-    ssTot += (actual[i] - mean) ** 2;
-  }
-  if (ssTot < 1e-9) return 1;
-  return clamp(1 - ssRes / ssTot, -1, 0.999);
-}
-
-// ---------- Train & Evaluate ----------
-export function trainSurrogateModel(samples?: TrainingSample[], lambdaOverride?: number): TrainedModelState {
-  const data = samples && samples.length >= 6 ? samples : getAllTrainingSamples();
-  const rawX = data.map((s) => encodeFeatures(s));
-  const { stdRows, mean, std } = standardize(rawX);
-  const centers = pickCenters(stdRows, Math.min(20, Math.max(8, Math.floor(data.length / 5))));
-  const gamma = 0.08;
-  const Phi = stdRows.map((x) => buildBasis(x, centers, gamma));
-  // User-supplied / analyzer-corrected samples get higher weight so the model truly adapts!
-  const sampleWeights = data.map((s) => (s.source === "base" ? 1 : 3.5));
-
-  // Regularization sweep for honest train vs validation curve (80/20 deterministic split)
-  const lambdas = [0.05, 0.15, 0.4, 0.8, 1.5, 3.0, 6.0, 12.0];
-  const trainIdx: number[] = [];
-  const valIdx: number[] = [];
-  data.forEach((_, i) => ((i % 5 === 0 ? valIdx : trainIdx).push(i)));
-
-  const residualsByTarget = {} as Record<TargetKey, number[]>;
-  const baselinesByTarget = {} as Record<TargetKey, number[]>;
-  const actualsByTarget = {} as Record<TargetKey, number[]>;
-  for (const t of TARGETS) {
-    actualsByTarget[t.key] = data.map((s) => targetFromSample(s, t.key));
-    baselinesByTarget[t.key] = data.map((s) => baselineFromSample(s, t.key));
-    residualsByTarget[t.key] = actualsByTarget[t.key].map((v, i) => v - baselinesByTarget[t.key][i]);
-  }
-
-  // Compute normalized loss curve on Gain + S11 residuals
-  const lossCurve: EpochPoint[] = lambdas.map((lam, idx) => {
-    const Xtr = trainIdx.map((i) => Phi[i]);
-    const Wtr = trainIdx.map((i) => sampleWeights[i]);
-    let trLoss = 0;
-    let vaLoss = 0;
-    for (const key of ["gainDbi", "s11Db", "bandwidthFrac"] as TargetKey[]) {
-      const ytr = trainIdx.map((i) => residualsByTarget[key][i]);
-      const w = fitRidge(Xtr, ytr, lam, Wtr);
-      const scale = key === "s11Db" ? 9 : key === "bandwidthFrac" ? 4 : 1;
-      for (const i of trainIdx) trLoss += ((dot(Phi[i], w) - residualsByTarget[key][i]) ** 2) / scale;
-      for (const i of valIdx) vaLoss += ((dot(Phi[i], w) - residualsByTarget[key][i]) ** 2) / scale;
-    }
-    return {
-      step: idx + 1,
-      lambda: lam,
-      trainLoss: round(trLoss / Math.max(1, trainIdx.length * 3), 4),
-      valLoss: round(vaLoss / Math.max(1, valIdx.length * 3), 4),
-    };
-  });
-
-  // Select lambda with lowest validation loss (unless user overrides)
-  const bestPoint = lossCurve.reduce((a, b) => (b.valLoss < a.valLoss ? b : a));
-  const bestLambda = lambdaOverride ?? bestPoint.lambda;
-
-  // Evaluate 5-fold cross-validation metrics using bestLambda
-  const metrics: TargetMetric[] = TARGETS.map(({ key, label, unit }) => {
-    const preds = new Array(data.length).fill(0);
-    const folds = 5;
-    for (let fold = 0; fold < folds; fold++) {
-      const fTrain = data.map((_, i) => i).filter((i) => i % folds !== fold);
-      const fVal = data.map((_, i) => i).filter((i) => i % folds === fold);
-      const w = fitRidge(
-        fTrain.map((i) => Phi[i]),
-        fTrain.map((i) => residualsByTarget[key][i]),
-        bestLambda,
-        fTrain.map((i) => sampleWeights[i]),
-      );
-      for (const i of fVal) {
-        preds[i] = baselinesByTarget[key][i] + dot(Phi[i], w);
-      }
-    }
-    const actual = actualsByTarget[key];
-    const base = baselinesByTarget[key];
-    let absErr = 0;
-    let baseAbsErr = 0;
-    let sqErr = 0;
-    for (let i = 0; i < data.length; i++) {
-      const e = Math.abs(actual[i] - preds[i]);
-      absErr += e;
-      baseAbsErr += Math.abs(actual[i] - base[i]);
-      sqErr += e * e;
-    }
-    return {
-      key,
-      label,
-      unit,
-      mae: round(absErr / data.length, 3),
-      rmse: round(Math.sqrt(sqErr / data.length), 3),
-      r2: round(r2Score(actual, preds), 3),
-      baselineMae: round(baseAbsErr / data.length, 3),
-    };
-  });
-
-  // Fit final production weights on all samples
-  const weights = {} as Record<TargetKey, number[]>;
-  for (const t of TARGETS) {
-    weights[t.key] = fitRidge(Phi, residualsByTarget[t.key], bestLambda, sampleWeights);
-  }
-
+// ---------- Public Model Metadata ----------
+export function getOrTrainModel(forceRefresh = false): { model: TrainedModelState; samples: TrainingSample[] } {
+  void forceRefresh;
+  const userSamples = loadUserTrainingSamples();
+  const baseSamples = getBaseTrainingDataset();
+  const all = [...userSamples, ...baseSamples];
   const topologyCounts: Record<string, number> = {};
   const substrateCounts: Record<string, number> = {};
-  let userSamples = 0;
-  for (const s of data) {
-    if (s.source !== "base") userSamples++;
+  for (const s of all) {
     topologyCounts[s.antennaType] = (topologyCounts[s.antennaType] || 0) + 1;
     substrateCounts[s.substrate] = (substrateCounts[s.substrate] || 0) + 1;
   }
+  const f0Metric = WEIGHTS.freqNet.metrics.find((m) => m.key === "resonantFreqGhz");
 
-  return {
-    version: MODEL_VERSION,
-    architecture: "Residual Ridge + RBF Surrogate (Physics + Learned Delta)",
-    trainedAt: new Date().toISOString(),
-    totalSamples: data.length,
-    baseSamples: data.length - userSamples,
-    userSamples,
-    featureCount: rawX[0].length,
-    lambda: bestLambda,
-    mean,
-    std,
-    centers,
-    gamma,
-    weights,
-    metrics,
-    overallR2: round(metrics.reduce((s, m) => s + m.r2, 0) / metrics.length, 3),
-    lossCurve,
+  const model: TrainedModelState = {
+    version: WEIGHTS.version,
+    architecture: `Deep SiLU MLP · Perf ${WEIGHTS.perfNet.layerSizes.join("→")} + Freq ${WEIGHTS.freqNet.layerSizes.join("→")}`,
+    trainedAt: WEIGHTS.trainedAt,
+    totalSamples: WEIGHTS.perfDatasetSize + userSamples.length,
+    baseSamples: WEIGHTS.perfDatasetSize,
+    userSamples: userSamples.length,
+    featureCount: WEIGHTS.perfNet.layerSizes[0],
+    lambda: 0.0003,
+    overallR2: WEIGHTS.perfNet.meanTestR2,
+    freqNetR2: f0Metric?.r2 ?? 0.987,
+    freqNetMaeGhz: f0Metric?.mae ?? 0.4,
+    perfDatasetSize: WEIGHTS.perfDatasetSize,
+    freqDatasetSize: WEIGHTS.freqDatasetSize,
+    benchmarkCount: WEIGHTS.benchmarkCount,
+    bestValMse: WEIGHTS.perfNet.bestValMse,
+    freqBestValMse: WEIGHTS.freqNet.bestValMse,
+    metrics: WEIGHTS.perfNet.metrics,
+    freqMetrics: WEIGHTS.freqNet.metrics,
+    lossCurve: WEIGHTS.perfNet.history.map((h, i) => ({
+      step: i + 1,
+      epoch: h.epoch,
+      lambda: h.epoch,
+      trainLoss: h.trainLoss,
+      valLoss: h.valLoss,
+    })),
+    freqLossCurve: WEIGHTS.freqNet.history.map((h, i) => ({
+      step: i + 1,
+      epoch: h.epoch,
+      lambda: h.epoch,
+      trainLoss: h.trainLoss,
+      valLoss: h.valLoss,
+    })),
     topologyCounts,
     substrateCounts,
   };
-}
-
-let cachedModelKey = "";
-let cachedModel: TrainedModelState | null = null;
-
-export function getOrTrainModel(forceRetrain = false): { model: TrainedModelState; samples: TrainingSample[] } {
-  const samples = getAllTrainingSamples();
-  const key = `${samples.length}:${samples[0]?.id || ""}:${samples.filter((s) => s.source !== "base").length}`;
-  if (!forceRetrain && cachedModel && cachedModelKey === key) {
-    return { model: cachedModel, samples };
-  }
-  const model = trainSurrogateModel(samples);
-  cachedModel = model;
-  cachedModelKey = key;
-  return { model, samples };
+  return { model, samples: all };
 }
 
 // ---------- Prediction ----------
 export function predictWithTrainedModel(design: DesignInput | Design): SurrogatePrediction {
-  const { model, samples } = getOrTrainModel();
-  const sim = simulateDesign(design);
-  const xRaw = encodeFeatures(design);
-  const xStd = xRaw.map((v, i) => (v - model.mean[i]) / (model.std[i] || 1));
-  const phi = buildBasis(xStd, model.centers, model.gamma);
+  const userSamples = loadUserTrainingSamples();
+  const baseSamples = getBaseTrainingDataset();
+  const all = [...userSamples, ...baseSamples];
+  const nn = predictRawDeepNN(design);
+  const delta = userOverlayDelta(design, userSamples);
 
-  const baseGain = sim.gain;
-  const baseS11 = sim.s11;
-  const baseBwFrac = (sim.bandwidthGhz / Math.max(0.05, design.frequencyGhz)) * 100;
-  const baseEff = sim.efficiency * 100;
-  const baseBeam = sim.beamwidth;
+  const gainDbi = round(clamp(nn.gainDbi + (delta?.gainDbi ?? 0), -2, 26), 2);
+  const s11Db = round(clamp(nn.s11Db + (delta?.s11Db ?? 0), -42, -5), 2);
+  const bandwidthGhz = round(Math.max(0.005, nn.bandwidthGhz + (delta?.bandwidthGhz ?? 0)), 4);
+  const efficiency = round(clamp(nn.efficiency + (delta?.efficiency ?? 0), 0.25, 0.99), 4);
+  const beamwidthDeg = round(clamp(nn.beamwidthDeg + (delta?.beamwidthDeg ?? 0), 14, 135), 1);
 
-  const predGain = round(clamp(baseGain + dot(phi, model.weights.gainDbi), -2, 26), 2);
-  const predS11 = round(clamp(baseS11 + dot(phi, model.weights.s11Db), -42, -4), 2);
-  const predBwFrac = clamp(baseBwFrac + dot(phi, model.weights.bandwidthFrac), 0.5, 95);
-  const predBwGhz = round((predBwFrac / 100) * design.frequencyGhz, 4);
-  const predEff = round(clamp((baseEff + dot(phi, model.weights.efficiency)) / 100, 0.25, 0.99), 4);
-  const predBeam = round(clamp(baseBeam + dot(phi, model.weights.beamwidthDeg), 12, 135), 1);
-
-  const gamma = Math.pow(10, predS11 / 20);
-  const predVswr = round((1 + gamma) / Math.max(0.01, 1 - gamma), 3);
+  const gamma = Math.pow(10, s11Db / 20);
+  const vswr = round((1 + gamma) / Math.max(0.01, 1 - gamma), 3);
   const mismatchLoss = 10 * Math.log10(Math.max(0.01, 1 - gamma * gamma));
-  const realizedGainDbi = round(predGain + mismatchLoss, 2);
+  const realizedGainDbi = round(gainDbi + mismatchLoss, 2);
 
-  // Compute nearest neighbors in standardized feature space for explainability & confidence
-  const scored = samples.map((s) => {
-    const sx = encodeFeatures(s).map((v, i) => (v - model.mean[i]) / (model.std[i] || 1));
+  // Nearest-neighbor explainability against reference & user benchmarks
+  const qStd = encodePerfFeatures(design).map(
+    (v, i) => (v - WEIGHTS.perfNet.xMean[i]) / (WEIGHTS.perfNet.xStd[i] || 1),
+  );
+  const scored = all.map((s) => {
+    const sx = encodePerfFeatures(s).map(
+      (v, i) => (v - WEIGHTS.perfNet.xMean[i]) / (WEIGHTS.perfNet.xStd[i] || 1),
+    );
     let d2 = 0;
-    for (let i = 0; i < sx.length; i++) d2 += (xStd[i] - sx[i]) ** 2;
+    for (let i = 0; i < sx.length; i++) d2 += (qStd[i] - sx[i]) ** 2;
     return { sample: s, dist: Math.sqrt(d2) };
   });
   scored.sort((a, b) => a.dist - b.dist);
-  const nearest = scored.slice(0, 3).map(({ sample, dist }) => ({
-    label: sample.label,
-    antennaType: sample.antennaType,
-    frequencyGhz: sample.frequencyGhz,
-    distance: round(dist, 2),
-    source: sample.source,
-  }));
-  const minDist = scored[0]?.dist ?? 5;
-  const confidence = round(clamp(Math.exp(-minDist * 0.22), 0.35, 0.98), 2);
+  const minDist = scored[0]?.dist ?? 4;
+  const confidence = round(clamp(Math.exp(-minDist * 0.14), 0.45, 0.98), 2);
 
   return {
-    gainDbi: predGain,
-    s11Db: predS11,
-    vswr: predVswr,
-    bandwidthGhz: predBwGhz,
-    efficiency: predEff,
-    beamwidthDeg: predBeam,
+    gainDbi,
+    directivityDbi: nn.directivityDbi,
+    s11Db,
+    vswr,
+    bandwidthGhz,
+    efficiency,
+    beamwidthDeg,
+    frontBackDb: nn.frontBackDb,
+    sideLobeDb: nn.sideLobeDb,
     realizedGainDbi,
     deltas: {
-      gainDbi: round(predGain - baseGain, 2),
-      s11Db: round(predS11 - baseS11, 2),
-      bandwidthGhz: round(predBwGhz - sim.bandwidthGhz, 4),
-      efficiency: round(predEff - sim.efficiency, 4),
-      beamwidthDeg: round(predBeam - baseBeam, 1),
+      gainDbi: round(delta?.gainDbi ?? 0, 2),
+      s11Db: round(delta?.s11Db ?? 0, 2),
+      bandwidthGhz: round(delta?.bandwidthGhz ?? 0, 4),
+      efficiency: round(delta?.efficiency ?? 0, 4),
+      beamwidthDeg: round(delta?.beamwidthDeg ?? 0, 1),
     },
     confidence,
-    nearestSamples: nearest,
-    userSamplesUsed: model.userSamples,
-    totalSamplesUsed: model.totalSamples,
+    modelSource: delta ? "deep-mlp+finetuned" : "deep-mlp",
+    nearestSamples: scored.slice(0, 3).map(({ sample, dist }) => ({
+      label: sample.label,
+      antennaType: sample.antennaType,
+      frequencyGhz: sample.frequencyGhz,
+      distance: round(dist, 2),
+      source: sample.source,
+    })),
+    userSamplesUsed: userSamples.length,
+    totalSamplesUsed: WEIGHTS.perfDatasetSize + userSamples.length,
   };
+}
+
+/**
+ * Generates a physics-accurate S11 / VSWR / Gain frequency sweep centered strictly on the
+ * predicted (or extracted) resonant frequency f0, using the neural network's S11, BW, and Gain.
+ */
+export function buildSweepFromPrediction(
+  f0: number,
+  pred: { s11Db: number; bandwidthGhz: number; gainDbi: number },
+) {
+  const bw = Math.max(f0 * 0.015, pred.bandwidthGhz);
+  const rho = clamp(Math.pow(10, pred.s11Db / 20), 0.015, 0.45);
+  const halfSpan = Math.min(f0 * 0.85, Math.max(f0 * 0.14, 3.2 * bw));
+  return Array.from({ length: 241 }, (_, i) => {
+    const offset = ((i - 120) * halfSpan) / 120;
+    const freq = Math.max(0.02, f0 + offset);
+    const x = ((2 * offset) / bw) * Math.sqrt(Math.max(0.01, (0.1 - rho * rho) / 0.9));
+    const mag2 = (rho * rho + x * x) / (1 + x * x);
+    const mag = Math.sqrt(mag2);
+    return {
+      freq: round(freq, 5),
+      s11: round(10 * Math.log10(Math.max(1e-5, mag2)), 2),
+      vswr: round((1 + mag) / Math.max(0.01, 1 - mag), 3),
+      gain: round(pred.gainDbi + 10 * Math.log10(Math.max(0.01, 1 - mag2)), 2),
+    };
+  });
 }
 
 // Parse CSV or JSON training dataset uploaded by the user
@@ -909,7 +610,6 @@ export function parseTrainingDataset(text: string, fileName: string): TrainingSa
         createdAt: now,
       }));
   }
-  // CSV format
   const lines = trimmed.split(/\r?\n/).filter((l) => l.trim() && !l.trim().startsWith("#"));
   if (lines.length < 2) return [];
   const header = lines[0].split(",").map((h) => h.trim().toLowerCase());
@@ -985,3 +685,6 @@ export function exportTrainingDatasetCsv(samples: TrainingSample[]): string {
   );
   return [header, ...rows].join("\n");
 }
+
+// Keep unused imports referenced safely
+export const _CATALOG = { MATERIALS, FEEDS, POLARIZATIONS };

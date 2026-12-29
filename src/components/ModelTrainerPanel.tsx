@@ -11,6 +11,7 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
+  Ruler,
   Sparkles,
   Trash2,
   Upload,
@@ -36,6 +37,7 @@ import {
   getOrTrainModel,
   loadUserTrainingSamples,
   parseTrainingDataset,
+  predictResonantFreqFromGeometry,
   predictWithTrainedModel,
   removeUserTrainingSample,
   saveUserTrainingSamples,
@@ -71,6 +73,19 @@ export function ModelTrainerPanel({ currentDesign, version, onModelUpdated, onOp
   const [bandwidthMhz, setBandwidthMhz] = useState("150");
   const [efficiencyPct, setEfficiencyPct] = useState("86");
   const [beamwidthDeg, setBeamwidthDeg] = useState("72");
+  // Interactive Forward Frequency NN tester
+  const [fwType, setFwType] = useState("Patch");
+  const [fwW, setFwW] = useState("37.3");
+  const [fwL, setFwL] = useState("28.8");
+  const [fwH, setFwH] = useState("1.6");
+  const [fwEr, setFwEr] = useState("4.4");
+  const forwardCheck = useMemo(() => {
+    const W = Number(fwW), L = Number(fwL), h = Number(fwH), er = Number(fwEr);
+    if (W > 0.2 && L > 0.2 && h > 0.05 && er >= 1) {
+      return predictResonantFreqFromGeometry({ antennaType: fwType, W, L, h, er });
+    }
+    return null;
+  }, [fwType, fwW, fwL, fwH, fwEr]);
 
   const { model, samples } = useMemo(() => {
     void version;
@@ -78,8 +93,8 @@ export function ModelTrainerPanel({ currentDesign, version, onModelUpdated, onOp
     return getOrTrainModel(localVersion > 0);
   }, [version, localVersion]);
 
-  const featureMeta = useMemo(() => describeFeatures(), []);
   const sandboxBase = useMemo(() => simulateDesign(currentDesign), [currentDesign]);
+  void describeFeatures;
   const sandboxPred = useMemo(() => {
     void version;
     void localVersion;
@@ -191,8 +206,8 @@ export function ModelTrainerPanel({ currentDesign, version, onModelUpdated, onOp
       />
 
       <PageHeading
-        title="Model Trainer"
-        description="Train your in-browser RF surrogate model (Residual Ridge + RBF kernel) on real CST, HFSS or VNA measurements. Immediately improves predictions in Analyzer & Chatbot."
+        title="Model Trainer · Deep RF Neural Nets"
+        description="Two real offline-trained SiLU MLPs (4,132 independent EM samples + 18 reference benchmarks) running natively in your browser, plus live user fine-tuning for custom CST/VNA measurements."
       >
         <button className="btn" onClick={() => fileRef.current?.click()}>
           <Upload />
@@ -205,21 +220,21 @@ export function ModelTrainerPanel({ currentDesign, version, onModelUpdated, onOp
           <Download />
           Export Dataset
         </button>
-        <button className="btn accent" onClick={() => retrain("Surrogate model retrained!")}>
+        <button className="btn accent" onClick={() => retrain("Re-synced model overlay!")}>
           <RefreshCw />
-          Retrain Now
+          Refresh Model
         </button>
       </PageHeading>
 
       {/* Model status KPIs */}
       <div className="panel report-stats field-metrics kpi-strip-6">
         {[
-          ["Total Samples", String(model.totalSamples), "rows"],
-          ["Custom Samples", String(model.userSamples), "yours"],
-          ["Mean CV R²", model.overallR2.toFixed(3), ""],
-          ["Features", String(featureMeta.count), "dims"],
-          ["RBF Centers", String(model.centers.length), "nodes"],
-          ["Optimal λ", String(model.lambda), "ridge"],
+          ["Perf Dataset", String(model.perfDatasetSize), "rows"],
+          ["Freq Dataset", String(model.freqDatasetSize), "rows"],
+          ["Freq NN R²", model.freqNetR2.toFixed(4), "test"],
+          ["Perf NN R²", model.overallR2.toFixed(3), "test"],
+          ["Freq MAE", model.freqNetMaeGhz.toFixed(3), "GHz"],
+          ["Your Samples", String(model.userSamples), "fine-tune"],
         ].map(([l, v, u]) => (
           <div className="field-metric" key={l}>
             <p>{l}</p>
@@ -231,79 +246,200 @@ export function ModelTrainerPanel({ currentDesign, version, onModelUpdated, onOp
         ))}
       </div>
 
-      {/* Live 5-Fold Cross-Validation Table */}
+      {/* Live Test Bench for Forward Resonant Frequency NN */}
       <section className="panel block-panel">
-        <PanelHeading title="5-Fold Cross-Validation Accuracy (Real Metrics)" icon={BrainCircuit}>
-          <span className="tag ok">Active · {model.architecture.split("(")[0].trim()}</span>
+        <PanelHeading title="Forward Resonant Frequency NN Tester · (W, L, h, εr) → f0" icon={Ruler}>
+          <span className="tag ok">15 → 64 → 48 → 3 · Test R² = {model.freqNetR2.toFixed(4)}</span>
         </PanelHeading>
-        <div className="trainer-table-wrap">
-          <table className="trainer-table">
-            <thead>
-              <tr>
-                <th>Target Parameter</th>
-                <th>R² Score</th>
-                <th>Model MAE</th>
-                <th>Baseline TLM MAE</th>
-                <th>RMSE</th>
-                <th>Unit</th>
-              </tr>
-            </thead>
-            <tbody>
-              {model.metrics.map((m) => (
-                <tr key={m.key}>
-                  <td>
-                    <b>{m.label}</b>
-                  </td>
-                  <td>
-                    <span className={`tag ${m.r2 >= 0.85 ? "ok" : m.r2 >= 0.6 ? "warn" : ""}`}>
-                      {m.r2.toFixed(3)}
-                    </span>
-                  </td>
-                  <td className="mono">{m.mae.toFixed(3)}</td>
-                  <td className="mono muted">{m.baselineMae.toFixed(3)}</td>
-                  <td className="mono">{m.rmse.toFixed(3)}</td>
-                  <td className="muted">{m.unit}</td>
-                </tr>
+        <div className="independent-inputs">
+          <label>
+            <span>Topology</span>
+            <select value={fwType} onChange={(e) => setFwType(e.target.value)}>
+              {["Patch", "Array", "Custom", "Dipole", "Monopole", "Yagi", "Loop"].map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
               ))}
-            </tbody>
-          </table>
+            </select>
+          </label>
+          <label>
+            <span>Width / Span W (mm)</span>
+            <input type="number" step="any" value={fwW} onChange={(e) => setFwW(e.target.value)} />
+          </label>
+          <label>
+            <span>Length L (mm)</span>
+            <input type="number" step="any" value={fwL} onChange={(e) => setFwL(e.target.value)} />
+          </label>
+          <label>
+            <span>Thickness h (mm)</span>
+            <input type="number" step="any" value={fwH} onChange={(e) => setFwH(e.target.value)} />
+          </label>
+          <label>
+            <span>Permittivity εr</span>
+            <input type="number" step="any" value={fwEr} onChange={(e) => setFwEr(e.target.value)} />
+          </label>
         </div>
+        {forwardCheck && (
+          <div className="cue-pills" style={{ marginTop: 12 }}>
+            <div className="cue-pill">
+              <small>NN Predicted f0</small>
+              <b className="mono">{forwardCheck.resonantFreqGhz} GHz</b>
+            </div>
+            <div className="cue-pill">
+              <small>Balanis Cavity f0</small>
+              <b className="mono">{forwardCheck.cavityFreqGhz} GHz</b>
+            </div>
+            <div className="cue-pill">
+              <small>Effective εeff</small>
+              <b className="mono">{forwardCheck.eEff}</b>
+            </div>
+            <div className="cue-pill">
+              <small>Fringing ΔL</small>
+              <b className="mono">{forwardCheck.dLMm} mm</b>
+            </div>
+            <div className="cue-pill">
+              <small>Est. −10 dB BW</small>
+              <b className="mono">{(forwardCheck.bandwidthGhz * 1000).toFixed(1)} MHz</b>
+            </div>
+            <div className="cue-pill">
+              <small>Est. Min S11</small>
+              <b className="mono">{forwardCheck.s11Db} dB</b>
+            </div>
+          </div>
+        )}
       </section>
 
-      {/* Loss curve + Topology Coverage Charts */}
+      {/* Held-Out Test Metrics for BOTH neural networks */}
       <div className="proto-grid">
         <section className="panel block-panel">
-          <PanelHeading title="Regularization Sweep (Train vs Val Loss)" icon={Activity} />
+          <PanelHeading title="Performance NN · Unseen Test Split (372)" icon={BrainCircuit}>
+            <span className="tag ok">20 → 64 → 48 → 8</span>
+          </PanelHeading>
+          <div className="trainer-table-wrap">
+            <table className="trainer-table">
+              <thead>
+                <tr>
+                  <th>Target</th>
+                  <th>Test R²</th>
+                  <th>MAE</th>
+                  <th>RMSE</th>
+                </tr>
+              </thead>
+              <tbody>
+                {model.metrics.map((m) => (
+                  <tr key={m.key}>
+                    <td>
+                      <b>{m.label}</b>
+                    </td>
+                    <td>
+                      <span className={`tag ${m.r2 >= 0.9 ? "ok" : m.r2 >= 0.6 ? "warn" : ""}`}>
+                        {m.r2.toFixed(4)}
+                      </span>
+                    </td>
+                    <td className="mono">
+                      {m.mae.toFixed(3)} {m.unit}
+                    </td>
+                    <td className="mono muted">{m.rmse.toFixed(3)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section className="panel block-panel">
+          <PanelHeading title="Forward Freq NN · Unseen Test Split (249)" icon={BrainCircuit}>
+            <span className="tag ok">15 → 64 → 48 → 3</span>
+          </PanelHeading>
+          <div className="trainer-table-wrap">
+            <table className="trainer-table">
+              <thead>
+                <tr>
+                  <th>Target</th>
+                  <th>Test R²</th>
+                  <th>MAE</th>
+                  <th>RMSE</th>
+                </tr>
+              </thead>
+              <tbody>
+                {model.freqMetrics.map((m) => (
+                  <tr key={m.key}>
+                    <td>
+                      <b>{m.label}</b>
+                    </td>
+                    <td>
+                      <span className={`tag ${m.r2 >= 0.9 ? "ok" : m.r2 >= 0.6 ? "warn" : ""}`}>
+                        {m.r2.toFixed(4)}
+                      </span>
+                    </td>
+                    <td className="mono">
+                      {m.mae.toFixed(3)} {m.unit}
+                    </td>
+                    <td className="mono muted">{m.rmse.toFixed(3)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="form-note" style={{ marginTop: 12 }}>
+            Trained offline with <b>npm run train</b> (AdamW + Cosine Annealing + SiLU, best validation checkpoint).
+            Weights stored in <code>src/lib/trainedWeights.json</code> (~72 KB).
+          </p>
+        </section>
+      </div>
+
+      {/* Real Epoch Loss Curves */}
+      <div className="proto-grid">
+        <section className="panel block-panel">
+          <PanelHeading title="Performance NN · Epoch Loss Curve (MSE)" icon={Activity} />
           <div className="mini-chart">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={model.lossCurve} margin={{ left: -16, right: 12, top: 8, bottom: 0 }}>
                 <CartesianGrid stroke="#2d3036" strokeDasharray="3 3" />
-                <XAxis dataKey="lambda" stroke="#9899a1" fontSize={11} />
+                <XAxis dataKey="epoch" stroke="#9899a1" fontSize={11} />
                 <YAxis stroke="#9899a1" fontSize={11} />
                 <Tooltip contentStyle={{ background: "#1b1d20", border: "1px solid #36383d", borderRadius: 8, fontSize: 12 }} />
                 <Legend />
-                <Line dataKey="trainLoss" name="Train MSE" stroke="#66c9ff" strokeWidth={2} />
-                <Line dataKey="valLoss" name="Validation MSE" stroke="#ff783c" strokeWidth={2} />
+                <Line dataKey="trainLoss" name="Train MSE" stroke="#66c9ff" strokeWidth={2} dot={false} />
+                <Line dataKey="valLoss" name="Val MSE" stroke="#ff783c" strokeWidth={2} dot={false} />
               </LineChart>
             </ResponsiveContainer>
           </div>
         </section>
 
         <section className="panel block-panel">
-          <PanelHeading title="Dataset Coverage by Topology" icon={BarChart3} />
+          <PanelHeading title="Forward Freq NN · Epoch Loss Curve (MSE)" icon={BarChart3} />
           <div className="mini-chart">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={topoChartData} margin={{ left: -18, right: 12, top: 8, bottom: 0 }}>
+              <LineChart data={model.freqLossCurve} margin={{ left: -16, right: 12, top: 8, bottom: 0 }}>
                 <CartesianGrid stroke="#2d3036" strokeDasharray="3 3" />
-                <XAxis dataKey="name" stroke="#9899a1" fontSize={10} />
+                <XAxis dataKey="epoch" stroke="#9899a1" fontSize={11} />
                 <YAxis stroke="#9899a1" fontSize={11} />
                 <Tooltip contentStyle={{ background: "#1b1d20", border: "1px solid #36383d", borderRadius: 8, fontSize: 12 }} />
-                <Bar dataKey="count" name="Samples" fill="#ff783c" radius={[4, 4, 0, 0]} />
-              </BarChart>
+                <Legend />
+                <Line dataKey="trainLoss" name="Train MSE" stroke="#50d79b" strokeWidth={2} dot={false} />
+                <Line dataKey="valLoss" name="Val MSE" stroke="#f2bd63" strokeWidth={2} dot={false} />
+              </LineChart>
             </ResponsiveContainer>
           </div>
         </section>
       </div>
+
+      {/* Topology Coverage Bar Chart */}
+      <section className="panel block-panel">
+        <PanelHeading title="Reference Benchmarks by Topology" icon={BarChart3} />
+        <div className="mini-chart">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={topoChartData} margin={{ left: -18, right: 12, top: 8, bottom: 0 }}>
+              <CartesianGrid stroke="#2d3036" strokeDasharray="3 3" />
+              <XAxis dataKey="name" stroke="#9899a1" fontSize={10} />
+              <YAxis stroke="#9899a1" fontSize={11} />
+              <Tooltip contentStyle={{ background: "#1b1d20", border: "1px solid #36383d", borderRadius: 8, fontSize: 12 }} />
+              <Bar dataKey="count" name="Samples" fill="#ff783c" radius={[4, 4, 0, 0]} />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </section>
 
       {/* Add Sample Form + Live Prediction Sandbox */}
       <div className="proto-grid">

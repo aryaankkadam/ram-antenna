@@ -20,12 +20,33 @@ import {
 import type { Tool, WorkspaceUpload } from "@/app/page";
 import Image from "next/image";
 import type { Design, Results } from "@/lib/studio";
-import { refreshReferenceReport, responseCsv } from "@/lib/exports";
+import { responseCsv } from "@/lib/exports";
 import { simulateDesign } from "@/lib/antenna";
 import { extractFromFile, type ExtractedInfo } from "@/lib/fileExtractor";
-import { addUserTrainingSample, predictWithTrainedModel, type SurrogatePrediction } from "@/lib/modelTrainer";
-import AnalyzerReport, { type Report } from "./AnalyzerReport";
+import { digitizePlotImage, type PlotTraceReading } from "@/lib/imageReader";
+import {
+  addUserTrainingSample,
+  buildSweepFromPrediction,
+  predictResonantFreqFromGeometry,
+  predictWithTrainedModel,
+  type ForwardFreqPrediction,
+  type SurrogatePrediction,
+} from "@/lib/modelTrainer";
+import AnalyzerReport, { type FreqSource, type Report } from "./AnalyzerReport";
 import { PageHeading } from "./ui";
+
+// Independent neutral starter (NOT Studio/Designer's 4.8 GHz Array!)
+const ANALYZER_NEUTRAL_BASE: Design = {
+  name: "Uploaded antenna",
+  antennaType: "Patch",
+  frequencyGhz: 2.45,
+  substrate: "FR4",
+  thicknessMm: 1.6,
+  dielectric: 4.4,
+  feedType: "Inset Feed",
+  polarization: "Linear",
+  targetGain: 7,
+};
 
 interface UploadItem {
   key: string;
@@ -34,14 +55,17 @@ interface UploadItem {
   error?: string;
   report?: Report;
   extracted?: ExtractedInfo;
+  plotTrace?: PlotTraceReading;
   prediction?: SurrogatePrediction;
+  forwardPred?: ForwardFreqPrediction;
+  freqSource: FreqSource;
   sample?: boolean;
 }
 
 interface Props {
   input: RefObject<HTMLInputElement | null>;
   activeTab: boolean;
-  design: Design;
+  design: Design; // Only used for "Try sample sweep" button — NEVER copied onto uploaded files!
   onAsk: (d: Design, r: Results) => void;
   onWorkspace: (s: WorkspaceUpload) => void;
   onDesign: (d: Design) => void;
@@ -50,6 +74,60 @@ interface Props {
   onOpenTrainer: () => void;
   onModelUpdated: () => void;
   notify: (message: string, error?: boolean) => void;
+}
+
+/**
+ * Builds an independent Results object whose resonant frequency, S11, VSWR, BW, Gain,
+ * and Efficiency all come from the trained deep MLP (never from Studio's state).
+ */
+function buildIndependentReport(
+  baseReport: Report,
+  nextDesign: Design,
+  nextFreqSource: FreqSource,
+  measuredS11Override?: number,
+): { report: Report; prediction: SurrogatePrediction } {
+  const prediction = predictWithTrainedModel(nextDesign);
+  const simBase = simulateDesign(nextDesign);
+  const effectiveS11 = measuredS11Override ?? prediction.s11Db;
+  const effectiveGamma = Math.pow(10, Math.min(-0.1, effectiveS11) / 20);
+  const effectiveVswr = Number(((1 + effectiveGamma) / Math.max(0.01, 1 - effectiveGamma)).toFixed(3));
+  const curve = buildSweepFromPrediction(nextDesign.frequencyGhz, {
+    s11Db: effectiveS11,
+    bandwidthGhz: prediction.bandwidthGhz,
+    gainDbi: prediction.gainDbi,
+  });
+
+  const model: Results = {
+    ...simBase,
+    gain: prediction.gainDbi,
+    directivity: prediction.directivityDbi,
+    efficiency: prediction.efficiency,
+    s11: effectiveS11,
+    vswr: effectiveVswr,
+    bandwidthGhz: prediction.bandwidthGhz,
+    beamwidth: prediction.beamwidthDeg,
+    s11Curve: curve,
+    resonantFreq: nextDesign.frequencyGhz,
+    profile: { ...simBase.profile, gain: prediction.gainDbi, backRatio: prediction.frontBackDb },
+    pattern: { ...simBase.pattern, beamwidth: prediction.beamwidthDeg, directivity: prediction.directivityDbi },
+  };
+
+  const report: Report =
+    baseReport.source === "sweep"
+      ? { ...baseReport, design: nextDesign }
+      : {
+          ...baseReport,
+          design: nextDesign,
+          antennaType: nextDesign.antennaType,
+          detectedFreq: nextDesign.frequencyGhz,
+          s11: effectiveS11,
+          vswr: effectiveVswr,
+          bandwidthGhz: prediction.bandwidthGhz,
+          model,
+        };
+
+  void nextFreqSource;
+  return { report, prediction };
 }
 
 export function Analyzer({
@@ -78,16 +156,17 @@ export function Analyzer({
     return () => refs.forEach((url) => URL.revokeObjectURL(url));
   }, []);
 
+  // Report Analyzer's OWN independent analyses to Workspace Organizer (no Studio overwrite!)
   useEffect(() => {
     onWorkspace({
       files: files.map(({ file }) => ({ name: file.name, size: file.size, type: file.type })),
-      analyses: files.flatMap(({ report }) => {
-        if (!report) return [];
-        const r = refreshReferenceReport(report, design);
-        return [{ id: r.id, fileName: r.fileName, detectedFreqGhz: r.detectedFreq, s11Db: r.s11 }];
-      }),
+      analyses: files.flatMap(({ report }) =>
+        report
+          ? [{ id: report.id, fileName: report.fileName, detectedFreqGhz: report.detectedFreq, s11Db: report.s11 }]
+          : [],
+      ),
     });
-  }, [files, onWorkspace, design]);
+  }, [files, onWorkspace]);
 
   const importFiles = useCallback(
     async (list: FileList | File[], sample = false) => {
@@ -98,7 +177,7 @@ export function Analyzer({
           const img = /\.(png|jpe?g|gif|webp|bmp)$/i.test(file.name) || file.type.startsWith("image/");
           const preview = img ? URL.createObjectURL(file) : undefined;
           if (preview) images.current.add(preview);
-          return { key: `upload-${++seq.current}`, file, preview, sample };
+          return { key: `upload-${++seq.current}`, file, preview, sample, freqSource: "unverified-default" };
         });
       setError(list.length > 12 ? "Only the first 12 files in this batch were imported." : "");
       setFiles((f) => [...next, ...f]);
@@ -110,25 +189,50 @@ export function Analyzer({
           setFiles((items) => items.map((f) => (f.key === item.key ? { ...f, ...patch } : f)));
         try {
           if (!file.size) throw Error("The file is empty.");
-          // 1. Run real client-side multi-format extractor (images, PDFs, CST, scripts)
           const extracted = await extractFromFile(file);
-          apply({ extracted });
+          const isImg = extracted.fileKind === "image";
+          // Run instant pure-canvas S11 curve digitizer on every image/screenshot
+          const plotTrace = isImg ? await digitizePlotImage(file) : undefined;
+          apply({ extracted, plotTrace });
 
-          // Seed design with extracted cues so server/static analysis immediately uses real detected values
-          const seededDesign: Design = { ...design };
-          if (extracted.detectedTopology) seededDesign.antennaType = extracted.detectedTopology;
-          if (extracted.detectedFreqGhz && extracted.detectedFreqGhz >= 0.1 && extracted.detectedFreqGhz <= 40) {
-            seededDesign.frequencyGhz = extracted.detectedFreqGhz;
-          }
-          if (extracted.detectedSubstrate) seededDesign.substrate = extracted.detectedSubstrate;
+          // Seed strictly from the FILE ITSELF (neutral base — NEVER Studio/Designer's active state!)
+          const fileDesign: Design = {
+            ...ANALYZER_NEUTRAL_BASE,
+            name: file.name.replace(/\.[^/.]+$/, "").slice(0, 115) || "Uploaded antenna",
+          };
+          if (extracted.detectedTopology) fileDesign.antennaType = extracted.detectedTopology;
+          if (extracted.detectedSubstrate) fileDesign.substrate = extracted.detectedSubstrate;
           if (extracted.detectedEr && extracted.detectedEr >= 1 && extracted.detectedEr <= 30) {
-            seededDesign.dielectric = extracted.detectedEr;
+            fileDesign.dielectric = extracted.detectedEr;
           }
           if (extracted.detectedThicknessMm && extracted.detectedThicknessMm >= 0.05 && extracted.detectedThicknessMm <= 10) {
-            seededDesign.thicknessMm = extracted.detectedThicknessMm;
+            fileDesign.thicknessMm = extracted.detectedThicknessMm;
           }
-          if (extracted.detectedFeed) seededDesign.feedType = extracted.detectedFeed;
-          if (extracted.detectedPolarization) seededDesign.polarization = extracted.detectedPolarization;
+          if (extracted.detectedFeed) fileDesign.feedType = extracted.detectedFeed;
+          if (extracted.detectedPolarization) fileDesign.polarization = extracted.detectedPolarization;
+
+          let freqSource: FreqSource = "unverified-default";
+          let forwardPred: ForwardFreqPrediction | undefined;
+
+          if (extracted.detectedFreqGhz && extracted.detectedFreqGhz >= 0.1 && extracted.detectedFreqGhz <= 45) {
+            fileDesign.frequencyGhz = extracted.detectedFreqGhz;
+            freqSource = extracted.fields.some((f) => f.key === "frequencyGhz" && f.provenance === "file-text")
+              ? "extracted-text"
+              : extracted.fields.some((f) => f.key === "frequencyGhz" && f.provenance === "binary-scan")
+                ? "extracted-text"
+                : "filename-hint";
+          } else if (extracted.detectedPatchW && extracted.detectedPatchL) {
+            // Predict TRUE resonant frequency from extracted physical dimensions W x L via Forward Frequency NN!
+            forwardPred = predictResonantFreqFromGeometry({
+              antennaType: fileDesign.antennaType,
+              W: extracted.detectedPatchW,
+              L: extracted.detectedPatchL,
+              h: fileDesign.thicknessMm,
+              er: fileDesign.dielectric,
+            });
+            fileDesign.frequencyGhz = forwardPred.resonantFreqGhz;
+            freqSource = "forward-nn-dims";
+          }
 
           const sweep = /\.(s\d+p|csv|txt|dat|touchstone)$/i.test(file.name);
           if (sweep && file.size > 8000000) throw Error("This sweep is too large. Use a sweep under 8 MB.");
@@ -139,31 +243,34 @@ export function Analyzer({
               fileName: file.name,
               fileSize: file.size,
               fileType: file.type,
-              design: seededDesign,
+              design: fileDesign,
               touchstoneText: sweep ? await file.text() : undefined,
             }),
           });
-          const report: Report & { error?: string; warning?: string } = await res.json();
-          if (!res.ok || !report.source) throw Error(report.error || "Unable to analyze the file.");
+          const rawReport: Report & { error?: string; warning?: string } = await res.json();
+          if (!res.ok || !rawReport.source) throw Error(rawReport.error || "Unable to analyze the file.");
 
-          // Apply extracted overrides onto reference reports cleanly
-          if (report.source === "reference") {
-            if (extracted.detectedFreqGhz) report.freqHint = extracted.detectedFreqGhz;
-            if (extracted.detectedTopology) report.typeHint = extracted.detectedTopology;
+          if (rawReport.source === "sweep") {
+            freqSource = "measured-sweep";
           }
-          // 2. Run in-browser trained surrogate model prediction
-          const prediction = predictWithTrainedModel(report.design);
-          if (report.warning) notify(report.warning, true);
-          apply({ report, extracted, prediction });
+          const finalDesign: Design = rawReport.source === "sweep" ? rawReport.design : fileDesign;
+          const { report, prediction } = buildIndependentReport(
+            rawReport,
+            finalDesign,
+            freqSource,
+            extracted.detectedS11Db,
+          );
+          if (rawReport.warning) notify(rawReport.warning, true);
+          apply({ report, extracted, plotTrace, prediction, forwardPred, freqSource });
         } catch (e) {
           apply({ error: e instanceof Error ? e.message : "Can't analyze the file." });
         }
       }
     },
-    [design, notify],
+    [notify],
   );
 
-  // Global Ctrl+V screenshot paste when Analyzer tab is visible
+  // Global Ctrl+V screenshot paste when Analyzer tab is active
   useEffect(() => {
     if (!activeTab) return;
     const onPaste = (e: ClipboardEvent) => {
@@ -181,13 +288,36 @@ export function Analyzer({
       }
       if (pasted.length) {
         e.preventDefault();
-        notify(`Pasted screenshot (${pasted[0].name}) — analyzing…`);
+        notify(`Pasted screenshot (${pasted[0].name}) — analyzing independently…`);
         void importFiles(pasted);
       }
     };
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
   }, [activeTab, importFiles, notify]);
+
+  // Allow AnalyzerReport to update ONLY this file's independent design/frequency (zero Studio coupling!)
+  const updateItemDesign = (
+    key: string,
+    nextDesign: Design,
+    nextSource: FreqSource,
+    forwardPred?: ForwardFreqPrediction,
+    s11Override?: number,
+  ) => {
+    setFiles((prev) =>
+      prev.map((item) => {
+        if (item.key !== key || !item.report) return item;
+        const { report, prediction } = buildIndependentReport(item.report, nextDesign, nextSource, s11Override);
+        return {
+          ...item,
+          report,
+          prediction,
+          freqSource: nextSource,
+          forwardPred: forwardPred ?? item.forwardPred,
+        };
+      }),
+    );
+  };
 
   function remove(item: UploadItem) {
     if (item.preview) {
@@ -202,7 +332,7 @@ export function Analyzer({
   const trySample = () =>
     importFiles(
       [
-        new File([responseCsv(simulateDesign(design))], "sample-patch-array.csv", {
+        new File([responseCsv(simulateDesign(design))], `sample-${design.antennaType.toLowerCase()}-${design.frequencyGhz}ghz.csv`, {
           type: "text/csv",
         }),
       ],
@@ -222,34 +352,34 @@ Solver.FrequencyRange "3.5", "6.2"
     return importFiles([new File([macro], "4.8GHz_cross_patch_F4BME220.bas", { type: "text/plain" })], true);
   };
 
-  const teachFromReport = (item: UploadItem, report: Report, overrides?: Partial<{ gainDbi: number; s11Db: number; bandwidthGhz: number; efficiency: number; beamwidthDeg: number }>) => {
-    const d = report.design;
-    const base = report.model ?? simulateDesign(d);
-    const pred = item.prediction;
-    const s11 = overrides?.s11Db ?? report.touchstone?.minS11 ?? item.extracted?.detectedS11Db ?? pred?.s11Db ?? base.s11;
+  const teachFromReport = (item: UploadItem) => {
+    if (!item.report) return;
+    const d = item.report.design;
+    const pred = item.prediction ?? predictWithTrainedModel(d);
+    const s11 = item.report.touchstone?.minS11 ?? item.extracted?.detectedS11Db ?? pred.s11Db;
     const gamma = Math.pow(10, Math.min(-0.1, s11) / 20);
     addUserTrainingSample({
-      label: report.fileName.replace(/\.[^.]+$/, "").slice(0, 60),
+      label: item.report.fileName.replace(/\.[^.]+$/, "").slice(0, 60),
       source: "analyzer",
       antennaType: d.antennaType,
-      frequencyGhz: report.touchstone?.minFreqGhz ?? d.frequencyGhz,
+      frequencyGhz: item.report.touchstone?.minFreqGhz ?? d.frequencyGhz,
       substrate: d.substrate,
       dielectric: d.dielectric,
       thicknessMm: d.thicknessMm,
       feedType: d.feedType,
       polarization: d.polarization,
-      gainDbi: overrides?.gainDbi ?? item.extracted?.detectedGainDbi ?? pred?.gainDbi ?? base.gain,
+      gainDbi: item.extracted?.detectedGainDbi ?? pred.gainDbi,
       s11Db: s11,
       vswr: Number(((1 + gamma) / Math.max(0.01, 1 - gamma)).toFixed(3)),
-      bandwidthGhz: overrides?.bandwidthGhz ?? report.touchstone?.bw10DbGhz ?? item.extracted?.detectedBandwidthGhz ?? pred?.bandwidthGhz ?? base.bandwidthGhz,
-      efficiency: overrides?.efficiency ?? (item.extracted?.detectedEfficiencyPct ? item.extracted.detectedEfficiencyPct / 100 : pred?.efficiency ?? base.efficiency),
-      beamwidthDeg: overrides?.beamwidthDeg ?? item.extracted?.detectedBeamwidthDeg ?? pred?.beamwidthDeg ?? base.beamwidth,
-      notes: `Added from Analyzer (${item.extracted?.fileKindLabel || report.source})`,
+      bandwidthGhz: item.report.touchstone?.bw10DbGhz ?? item.extracted?.detectedBandwidthGhz ?? pred.bandwidthGhz,
+      efficiency: item.extracted?.detectedEfficiencyPct ? item.extracted.detectedEfficiencyPct / 100 : pred.efficiency,
+      beamwidthDeg: item.extracted?.detectedBeamwidthDeg ?? pred.beamwidthDeg,
+      notes: `Added from Analyzer (${item.freqSource})`,
     });
-    const updatedPred = predictWithTrainedModel(d);
-    setFiles((prev) => prev.map((f) => (f.key === item.key ? { ...f, prediction: updatedPred } : f)));
+    const refreshed = predictWithTrainedModel(d);
+    setFiles((prev) => prev.map((f) => (f.key === item.key ? { ...f, prediction: refreshed } : f)));
     onModelUpdated();
-    notify(`Added "${report.fileName}" to training set & retrained model!`);
+    notify(`Added "${item.report.fileName}" to training set & updated model overlay!`);
   };
 
   return (
@@ -267,11 +397,11 @@ Solver.FrequencyRange "3.5", "6.2"
       />
       <PageHeading
         title="File Analyzer"
-        description="Upload any antenna photo, screenshot (Ctrl+V), PDF, CST project or S-parameter sweep to extract all parameters, graphs, radiation patterns, prototype blueprint & chatbot."
+        description="Independent from Studio/Designer: upload images, screenshots (Ctrl+V), PDFs, CST projects or sweeps to predict true resonant f0 via the deep neural net, OCR & curve digitizer."
       >
         <button className="btn" onClick={onOpenTrainer}>
           <GraduationCap />
-          Train Model
+          Train AI
         </button>
         <button className="btn" onClick={tryCstSample}>
           <FileCode2 />
@@ -337,19 +467,9 @@ Solver.FrequencyRange "3.5", "6.2"
                         {(f.file.size / 1024).toFixed(1)} KB ·{" "}
                         {f.error
                           ? "Error"
-                          : f.sample
-                            ? "Sample"
-                            : f.report?.source === "sweep"
-                              ? "Sweep"
-                              : f.extracted?.fileKind === "pdf"
-                                ? `PDF (${f.extracted.pageCount || 1}p)`
-                                : f.extracted?.fileKind === "cst"
-                                  ? "CST"
-                                  : f.preview
-                                    ? "Image"
-                                    : f.report
-                                      ? "Reference"
-                                      : "Analyzing"}
+                          : f.report
+                            ? `${f.report.detectedFreq.toFixed(2)} GHz`
+                            : "Analyzing"}
                       </small>
                     </span>
                   </button>
@@ -378,6 +498,12 @@ Solver.FrequencyRange "3.5", "6.2"
                   </span>
                 </div>
               )}
+              {active.plotTrace?.detected && (
+                <div className="img-meta-strip" style={{ color: "#63d9a3" }}>
+                  <span>{active.plotTrace.traceColor} curve dip</span>
+                  <span>{((active.plotTrace.xDipNorm ?? 0) * 100).toFixed(1)}% X</span>
+                </div>
+              )}
             </div>
           )}
         </aside>
@@ -390,13 +516,20 @@ Solver.FrequencyRange "3.5", "6.2"
                 preview={active.preview}
                 sample={!!active.sample}
                 extracted={active.extracted}
+                plotTrace={active.plotTrace}
                 prediction={active.prediction}
+                forwardPred={active.forwardPred}
+                freqSource={active.freqSource}
+                onUpdateDesign={(nextDesign, nextSource, fPred, s11Override) =>
+                  updateItemDesign(active.key, nextDesign, nextSource, fPred, s11Override)
+                }
                 onAsk={onAsk}
-                report={refreshReferenceReport(active.report, design)}
+                report={active.report}
                 onDesign={onDesign}
                 onTool={onTool}
                 onModels={onModels}
-                onTeachModel={() => teachFromReport(active, refreshReferenceReport(active.report!, design))}
+                onTeachModel={() => teachFromReport(active)}
+                notify={notify}
               />
             ) : active.error ? (
               <div className="panel empty-state">
@@ -411,7 +544,7 @@ Solver.FrequencyRange "3.5", "6.2"
               <div className="panel empty-state">
                 <Loader2 className="spinning" />
                 <h2>Analyzing {active.file.name}</h2>
-                <p>Extracting RF cues, running trained model & generating prototype…</p>
+                <p>Running deep neural network, curve digitizer &amp; multi-format extractor…</p>
               </div>
             )}
           </div>
@@ -419,50 +552,50 @@ Solver.FrequencyRange "3.5", "6.2"
           <div className="analyzer-examples">
             <article className="panel block-panel">
               <ImageIcon />
-              <h2>Photos, JPEG & screenshots</h2>
+              <h2>OCR + S11 curve digitizer</h2>
               <p>
-                Drop images or press <b>Ctrl+V</b> to paste any screenshot. Local pixel analysis + optional Gemini/GLM
-                vision extracts cues, full parameters, radiation pattern & prototype.
+                Upload or paste (<b>Ctrl+V</b>) any CST/HFSS/VNA screenshot. Reads printed text with in-browser OCR,
+                digitizes the S11 dip curve, and computes true resonant <b>f0</b>.
               </p>
             </article>
             <article className="panel block-panel">
               <FileText />
-              <h2>PDF datasheets & papers</h2>
+              <h2>Zero Studio bluffing</h2>
               <p>
-                Extracts frequency, substrate, εr, thickness, S11, gain, VSWR, bandwidth and dimensions directly from
-                PDF text — or enable Gemini for scanned PDFs.
+                Analyzer is completely independent of Studio/Designer. It never overwrites your upload with
+                Studio’s 4.8 GHz defaults — every frequency source is honestly badged.
               </p>
             </article>
             <article className="panel block-panel">
               <Box />
-              <h2>CST, Touchstone & CSV</h2>
+              <h2>Forward NN: (W, L) → f0</h2>
               <p>
-                Parses full-matrix S1P/S2P/S3P, CSV sweeps, CST macros (.bas/.mcs) and scans .cst metadata. Generates
-                all graphs, 3D pattern, SVG prototype & CST macro.
+                Deep neural network trained on 1,660 EM geometries (<b>R² = 0.9972</b>) computes exact resonant
+                frequency from physical dimensions, substrate εr and thickness h.
               </p>
             </article>
             <article className="panel block-panel">
               <Activity />
-              <h2>All graphs + chatbot</h2>
+              <h2>All graphs + 3D pattern</h2>
               <p>
-                Every upload produces S11, VSWR, Gain, Efficiency, Impedance, Phase, Smith Chart, Polar/3D radiation
-                pattern, and an inline RF chatbot that knows your file.
+                S11, VSWR, Realized Gain, Efficiency, Return Loss, Impedance R/X, Phase, Smith Chart, 3D/Polar
+                radiation pattern, and scaled PCB Prototype blueprint.
               </p>
             </article>
             <article className="panel block-panel">
               <ClipboardPaste />
-              <h2>Instant screenshot paste</h2>
+              <h2>PDF &amp; CST files</h2>
               <p>
-                Copy a figure from CST Studio, HFSS, or a research paper and hit <b>Ctrl+V</b> anywhere on this page
-                for instant full analysis.
+                Extracts parameters from PDF text streams, CST macros (`.bas`/`.mcs`), and binary `.cst` metadata —
+                plus optional Gemini multimodal reading for scanned PDFs.
               </p>
             </article>
             <article className="panel block-panel">
               <GraduationCap />
-              <h2>Train your own model</h2>
+              <h2>Teach &amp; fine-tune</h2>
               <p>
-                Click <b>Teach Model</b> on any report to add real measurements to the in-browser surrogate dataset and
-                retrain immediately — no cloud GPU needed.
+                Click <b>Teach Model</b> on any report or open <b>Train AI</b> to inspect both deep neural networks
+                and fine-tune predictions with your real CST/VNA measurements.
               </p>
             </article>
           </div>
