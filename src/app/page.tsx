@@ -21,6 +21,7 @@ import {
   Info,
   Layers,
   Loader2,
+  MessageSquare,
   Pencil,
   Plus,
   Save,
@@ -33,6 +34,7 @@ import { Designer, ProjectLibrary } from "@/components/DesignLibrary";
 import { AiDock, type Engine } from "@/components/AiDock";
 import { AiOrganizer, type Organization } from "@/components/AiOrganizer";
 import { DualModelsPanel } from "@/components/DualModelsPanel";
+import { ModelTrainerPanel } from "@/components/ModelTrainerPanel";
 import { Integrations } from "@/components/Integrations";
 import { SolverStrip, LinkDialog } from "@/components/SolverLink";
 import { CacheDialog } from "@/components/CacheDialog";
@@ -66,6 +68,7 @@ const pages = new Set<Tab>([
   "studio",
   "designer",
   "analyzer",
+  "trainer",
   "projects",
   "organizer",
   "integrations",
@@ -105,6 +108,7 @@ export default function Home() {
   const [engine, setEngine] = useState<Engine>("core");
   const [astra, setAstra] = useState(false);
   const [gemini, setGemini] = useState(false);
+  const [modelVersion, setModelVersion] = useState(0);
   useEffect(() => {
     const ctrl = new AbortController();
     fetch("/api/models/astra", { signal: ctrl.signal, cache: "no-store" })
@@ -652,6 +656,7 @@ export default function Home() {
         <div hidden={tab !== "analyzer"}>
           <Analyzer
             input={fileInput}
+            activeTab={tab === "analyzer"}
             design={current}
             onAsk={(design, result) => {
               setReview({ design, result });
@@ -661,9 +666,20 @@ export default function Home() {
             onDesign={fromAnalyzer}
             onTool={openIntegration}
             onModels={() => go("models")}
+            onOpenTrainer={() => go("trainer")}
+            onModelUpdated={() => setModelVersion((v) => v + 1)}
             notify={notify}
           />
         </div>
+        {tab === "trainer" && (
+          <ModelTrainerPanel
+            currentDesign={current}
+            version={modelVersion}
+            onModelUpdated={() => setModelVersion((v) => v + 1)}
+            onOpenAnalyzer={() => go("analyzer")}
+            notify={notify}
+          />
+        )}
         {tab === "projects" && (
           <ProjectLibrary
             projects={projects}
@@ -797,6 +813,18 @@ export default function Home() {
         gemini={gemini}
         setEngine={setEngine}
       />
+      {!assistant && (
+        <button
+          type="button"
+          className="chat-fab"
+          aria-label="Open Antenna AI Chatbot"
+          title="Open Antenna AI Chatbot"
+          onClick={openAssistant}
+        >
+          <MessageSquare size={18} />
+          <span>AI Chat</span>
+        </button>
+      )}
       {modal && (
         <Modal
           title={modal === "save" ? "Save Project" : modal === "new" ? "New Design" : "Rename Design"}

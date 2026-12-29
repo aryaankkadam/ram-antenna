@@ -4,6 +4,7 @@ export type Tab =
   | "studio"
   | "designer"
   | "analyzer"
+  | "trainer"
   | "projects"
   | "integrations"
   | "organizer"

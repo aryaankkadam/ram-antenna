@@ -20,6 +20,7 @@ import {
   FolderKanban,
   Download,
   ArrowUpRight,
+  GraduationCap,
   type LucideIcon,
 } from "lucide-react";
 import { kitUrl, type Tab } from "@/lib/studio";
@@ -28,6 +29,7 @@ import { DropMenu, Modal } from "./ui";
 const tabs: { id: Tab; icon: LucideIcon; label: string }[] = [
   { id: "studio", icon: LayoutGrid, label: "Studio" },
   { id: "analyzer", icon: Activity, label: "Analyzer" },
+  { id: "trainer", icon: GraduationCap, label: "Train AI" },
   { id: "designer", icon: DraftingCompass, label: "Designer" },
   { id: "projects", icon: FolderOpen, label: "Projects" },
   { id: "integrations", icon: Blocks, label: "Integrations" },

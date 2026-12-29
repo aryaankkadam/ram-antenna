@@ -226,16 +226,19 @@ async function modelsVisionHandle(body: AnyObj): Promise<Response> {
   const stored = readZipKeys();
   const glmKey = String(body.glmKey || stored.glmKey || "");
   const kimiKey = String(body.kimiKey || stored.kimiKey || "");
+  const googleKey = String(body.googleKey || stored.googleKey || "");
+  const googleModel = String(body.googleModel || stored.googleModel || "");
   const fileName = String(body.fileName || "antenna.png");
   const imageDataUrl =
-    typeof body.imageDataUrl === "string" && body.imageDataUrl.length < 2_500_000 ? body.imageDataUrl : "";
+    typeof body.imageDataUrl === "string" && body.imageDataUrl.length < 6_000_000 ? body.imageDataUrl : "";
+  const isPdf = imageDataUrl.startsWith("data:application/pdf");
   const detectedFreq = Number(body.detectedFreq) || 2.4;
   const patchL = Number(body.patchL) || 30;
   const patchW = Number(body.patchW) || 30;
 
   const empty = {
     antennaTypeDetected: "Not identified",
-    appearanceSummary: "Image review is not available. Check your GLM or OpenRouter access.",
+    appearanceSummary: "Image review is not available. Configure Gemini (Google AI Studio) or GLM in AI Models.",
     visibleFeatures: [] as string[],
     portsAndFeed: "Not visible",
     substrateGuess: "Not visible",
@@ -243,60 +246,31 @@ async function modelsVisionHandle(body: AnyObj): Promise<Response> {
     kimiSuggestions: [] as string[],
     glmLive: false,
     kimiLive: false,
+    geminiLive: false,
     glmMs: 0,
     kimiMs: 0,
     glmTokens: null as number | null,
     kimiTokens: null as number | null,
   };
-  if (!glmKey || !imageDataUrl) return json(empty);
+  if ((!glmKey && !googleKey) || !imageDataUrl) return json(empty);
 
-  const glmSys = `You are GLM-5.3-Flash multimodal antenna vision specialist. Analyze antenna photos, CAD renders, CST plots and spec screenshots accurately. If given a screenshot with tables or charts, READ THE TEXT IN IT accurately. Return JSON with keys: antennaType (string), summary (string, 1-2 sentences describing what is visible), features (array of 4 short strings of visible features like patch shape, slots, ground plane, symmetry), feeding (string), substrate (string). Do not infer measurements from pixel dimensions. Say "Not visible" if the evidence is missing. Be concise.`;
+  const visionSys = `You are a multimodal RF/antenna vision & OCR specialist at Ram Antenna Studio. Analyze antenna photos, CAD renders, CST/HFSS plots, PDF pages and spec screenshots accurately. Read every chart/table value visible. Return JSON with keys: antennaType (string), summary (string, 1-2 sentences), features (array of 4 short strings), feeding (string), substrate (string), frequencyGhz (number or null), gainDbi (number or null), s11Db (negative number or null), bandwidthGhz (number or null), er (number or null), thicknessMm (number or null), patchW (number or null), patchL (number or null), suggestions (array of 3 concise tips under 16 words). Use null when unknown.`;
+  const visionPrompt = `Inspect this antenna ${isPdf ? "PDF document" : "image"} (file: ${fileName}). Identify the antenna type, physical geometry, ports/feed, substrate cues, and any readable frequency/S11/gain/bandwidth/dimension numbers from plots or tables. Respond in JSON.`;
+
   let antennaTypeDetected = "Not identified";
   let appearanceSummary = "";
   let visibleFeatures: string[] = [];
   let portsAndFeed = "Not visible";
   let substrateGuess = "Not visible";
+  let extractedParams: Record<string, number | undefined> = {};
+  let kimiSuggestions: string[] = [];
   let glmMs = 0;
   let glmTokens: number | null = null;
-  try {
-    const t0 = Date.now();
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 60000);
-    let text = "";
-    try {
-      const r = await fetch("https://api.z.ai/api/paas/v4/chat/completions", {
-        method: "POST",
-        signal: ctrl.signal,
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${glmKey}` },
-        body: JSON.stringify({
-          model: "glm-5.3-flash",
-          thinking: { type: "enabled" },
-          reasoning_effort: "low",
-          max_tokens: 1500,
-          response_format: { type: "json_object" },
-          messages: [
-            { role: "system", content: glmSys },
-            {
-              role: "user",
-              content: [
-                { type: "image_url", image_url: { url: imageDataUrl } },
-                {
-                  type: "text",
-                  text: `Inspect this antenna-related image (file: ${fileName}). Identify the antenna type, physical geometry, ports/feed and substrate/material cues. Also mention if it shows farfield polar patterns, S-parameters or a dimension table. Respond in JSON.`,
-                },
-              ],
-            },
-          ],
-        }),
-      });
-      if (!r.ok) throw new Error(`GLM vision failed (${r.status})`);
-      const payload = (await r.json()) as { choices?: { message?: { content?: string } }[]; usage?: { total_tokens?: number } };
-      text = payload.choices?.[0]?.message?.content || "";
-      glmTokens = payload.usage?.total_tokens ?? null;
-    } finally {
-      clearTimeout(timer);
-    }
-    glmMs = Date.now() - t0;
+  let glmLive = false;
+  let geminiLive = false;
+  let providerLabel = "";
+
+  const applyParsed = (text: string) => {
     let parsed: Record<string, unknown> = {};
     try {
       const m = text.match(/\{[\s\S]*\}/);
@@ -307,29 +281,109 @@ async function modelsVisionHandle(body: AnyObj): Promise<Response> {
     visibleFeatures = Array.isArray(parsed.features) ? parsed.features.slice(0, 6).map(String) : [];
     portsAndFeed = String(parsed.feeding || parsed.feed || "Not visible");
     substrateGuess = String(parsed.substrate || "Not visible");
-  } catch {
-    return json(empty);
+    if (Array.isArray(parsed.suggestions)) kimiSuggestions = parsed.suggestions.slice(0, 3).map(String);
+    const numOrUndef = (v: unknown) => {
+      const n = Number(v);
+      return v !== null && v !== undefined && v !== "" && Number.isFinite(n) ? n : undefined;
+    };
+    extractedParams = {
+      frequencyGhz: numOrUndef(parsed.frequencyGhz),
+      gainDbi: numOrUndef(parsed.gainDbi),
+      s11Db: numOrUndef(parsed.s11Db),
+      bandwidthGhz: numOrUndef(parsed.bandwidthGhz),
+      er: numOrUndef(parsed.er),
+      thicknessMm: numOrUndef(parsed.thicknessMm),
+      patchW: numOrUndef(parsed.patchW),
+      patchL: numOrUndef(parsed.patchL),
+    };
+  };
+
+  if ((isPdf || !glmKey) && googleKey) {
+    const gr = await callGemini({ googleKey, googleModel }, visionPrompt, visionSys, 60000, imageDataUrl, true);
+    if (gr.ok) {
+      geminiLive = true;
+      glmMs = gr.latencyMs;
+      glmTokens = gr.tokens ?? null;
+      providerLabel = "Gemini · AI Studio";
+      applyParsed(gr.text);
+    }
   }
 
+  if (!geminiLive && !isPdf && glmKey) {
+    try {
+      const t0 = Date.now();
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 60000);
+      let text = "";
+      try {
+        const r = await fetch("https://api.z.ai/api/paas/v4/chat/completions", {
+          method: "POST",
+          signal: ctrl.signal,
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${glmKey}` },
+          body: JSON.stringify({
+            model: "glm-5.3-flash",
+            thinking: { type: "enabled" },
+            reasoning_effort: "low",
+            max_tokens: 1500,
+            response_format: { type: "json_object" },
+            messages: [
+              { role: "system", content: visionSys },
+              {
+                role: "user",
+                content: [
+                  { type: "image_url", image_url: { url: imageDataUrl } },
+                  { type: "text", text: visionPrompt },
+                ],
+              },
+            ],
+          }),
+        });
+        if (!r.ok) throw new Error(`GLM vision failed (${r.status})`);
+        const payload = (await r.json()) as { choices?: { message?: { content?: string } }[]; usage?: { total_tokens?: number } };
+        text = payload.choices?.[0]?.message?.content || "";
+        glmTokens = payload.usage?.total_tokens ?? null;
+      } finally {
+        clearTimeout(timer);
+      }
+      glmMs = Date.now() - t0;
+      glmLive = true;
+      providerLabel = "GLM-5.3-Flash";
+      applyParsed(text);
+    } catch {}
+  }
+
+  if (!geminiLive && !glmLive && googleKey) {
+    const gr = await callGemini({ googleKey, googleModel }, visionPrompt, visionSys, 60000, imageDataUrl, true);
+    if (gr.ok) {
+      geminiLive = true;
+      glmMs = gr.latencyMs;
+      glmTokens = gr.tokens ?? null;
+      providerLabel = "Gemini · AI Studio";
+      applyParsed(gr.text);
+    }
+  }
+
+  if (!geminiLive && !glmLive) return json(empty);
+
   let kimiReview = "";
-  let kimiSuggestions: string[] = [];
   let kimiLive = false;
   let kimiMs = 0;
   let kimiTokens: number | null = null;
   if (kimiKey) {
     const kimiSys = `You are Kimi K3, senior antenna/RF engineer at Ram Antenna Studio. Given visual extraction and geometry numbers, give a sharp expert engineering assessment (max 120 words) and 3 concise, specific improvement actions.`;
-    const kPrompt = `Visual finding: ${antennaTypeDetected} — ${appearanceSummary}\nPorts/feed: ${portsAndFeed}. Substrate: ${substrateGuess}.\nThese are separate preview assumptions, not measurements: f0 = ${detectedFreq} GHz, patch = ${patchL} × ${patchW} mm.\nGive: (1) A 2–3 sentence engineering review of this antenna's expected directivity, polarization purity and bandwidth, and (2) exactly 3 bullet-pointed improvement suggestions (each under 16 words, starting with "- ").`;
+    const kPrompt = `Visual finding: ${antennaTypeDetected} — ${appearanceSummary}\nPorts/feed: ${portsAndFeed}. Substrate: ${substrateGuess}.\nPreview assumptions: f0 = ${extractedParams.frequencyGhz ?? detectedFreq} GHz, patch = ${extractedParams.patchL ?? patchL} × ${extractedParams.patchW ?? patchW} mm.\nGive: (1) A 2–3 sentence engineering review of expected directivity, polarization purity and bandwidth, and (2) exactly 3 bullet-pointed improvement suggestions (each under 16 words, starting with "- ").`;
     try {
       const k = await callKimi({ kimiKey }, kPrompt, kimiSys);
       kimiLive = k.ok;
       kimiMs = k.latencyMs;
       kimiTokens = k.tokens ?? null;
       const lines = k.text.split("\n").map((l) => l.trim()).filter(Boolean);
-      kimiSuggestions = lines.filter((l) => /^[-•*]/.test(l)).map((l) => l.replace(/^[-•*]\s*/, "")).slice(0, 3);
+      const bullets = lines.filter((l) => /^[-•*]/.test(l)).map((l) => l.replace(/^[-•*]\s*/, "")).slice(0, 3);
+      if (bullets.length) kimiSuggestions = bullets;
       const nonBullets = lines.filter((l) => !/^[-•*]/.test(l) && !/^\d+[.)]/.test(l)).join(" ");
       kimiReview = nonBullets || k.text;
     } catch {
-      kimiReview = "Kimi is unavailable. Only the image review is shown.";
+      kimiReview = "Kimi is unavailable. Only the vision review is shown.";
     }
   }
 
@@ -341,8 +395,11 @@ async function modelsVisionHandle(body: AnyObj): Promise<Response> {
     substrateGuess,
     kimiReview,
     kimiSuggestions,
-    glmLive: true,
+    glmLive,
     kimiLive,
+    geminiLive,
+    providerLabel,
+    extractedParams,
     glmMs,
     kimiMs,
     glmTokens,

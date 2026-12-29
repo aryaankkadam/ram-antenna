@@ -255,7 +255,33 @@ export async function clubbedChat(opts: {
 }
 
 /* ---------------- Google AI Studio (Gemini) ---------------- */
-async function geminiGenerate(key: string, model: string, user: string, system: string, timeoutMs: number) {
+function parseInlineDataUrl(dataUrl?: string): { mimeType: string; data: string } | null {
+  if (!dataUrl || !dataUrl.startsWith("data:")) return null;
+  const comma = dataUrl.indexOf(",");
+  if (comma < 0) return null;
+  const mimeType = dataUrl.slice(5, comma).split(";")[0] || "image/jpeg";
+  const data = dataUrl.slice(comma + 1);
+  return data ? { mimeType, data } : null;
+}
+
+async function geminiGenerate(
+  key: string,
+  model: string,
+  user: string,
+  system: string,
+  timeoutMs: number,
+  imageDataUrl?: string,
+  jsonMode?: boolean,
+) {
+  const inline = parseInlineDataUrl(imageDataUrl);
+  const parts: unknown[] = inline
+    ? [{ inline_data: { mime_type: inline.mimeType, data: inline.data } }, { text: user }]
+    : [{ text: user }];
+  const generationConfig: Record<string, unknown> = {
+    temperature: jsonMode ? 0.15 : 0.3,
+    maxOutputTokens: 1800,
+  };
+  if (jsonMode) generationConfig.responseMimeType = "application/json";
   const res = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
     {
@@ -263,8 +289,8 @@ async function geminiGenerate(key: string, model: string, user: string, system: 
       headers: { "Content-Type": "application/json", "x-goog-api-key": key },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
-        contents: [{ role: "user", parts: [{ text: user }] }],
-        generationConfig: { temperature: 0.3, maxOutputTokens: 1800 },
+        contents: [{ role: "user", parts }],
+        generationConfig,
       }),
       signal: AbortSignal.timeout(timeoutMs),
       cache: "no-store",
@@ -279,13 +305,20 @@ async function geminiGenerate(key: string, model: string, user: string, system: 
     err.httpStatus = res.status;
     throw err;
   }
-  const parts = (data?.candidates?.[0]?.content?.parts || []) as { text?: string }[];
-  const text = parts.map((p) => p.text || "").join("\n").trim();
+  const outParts = (data?.candidates?.[0]?.content?.parts || []) as { text?: string }[];
+  const text = outParts.map((p) => p.text || "").join("\n").trim();
   if (!text) throw new Error("Gemini returned an empty completion");
   return { text, tokens: data?.usageMetadata?.totalTokenCount as number | undefined };
 }
 
-export async function callGemini(k: ModelKeys, user: string, system: string, timeoutMs = 45000): Promise<SingleModelResult> {
+export async function callGemini(
+  k: ModelKeys,
+  user: string,
+  system: string,
+  timeoutMs = 45000,
+  imageDataUrl?: string,
+  jsonMode?: boolean,
+): Promise<SingleModelResult> {
   const r = resolveKeys(k);
   const t0 = Date.now();
   const base = { modelId: r.googleModel, provider: "Google AI Studio" as const };
@@ -296,8 +329,8 @@ export async function callGemini(k: ModelKeys, user: string, system: string, tim
   let lastErr = "";
   for (let i = 0; i < tryModels.length; i++) {
     try {
-      const out = await geminiGenerate(r.googleKey, tryModels[i], user, system, timeoutMs);
-      return { modelId: tryModels[i], provider: "Google AI Studio", ok: true, text: out.text, latencyMs: Date.now() - t0, tokens: out.tokens, status: "live" };
+      const out = await geminiGenerate(r.googleKey, tryModels[i], user, system, timeoutMs, imageDataUrl, jsonMode);
+      return { modelId: tryModels[i], provider: "Google AI Studio", ok: true, text: out.text, latencyMs: Date.now() - t0, tokens: out.tokens, status: "live", visionUsed: Boolean(imageDataUrl) };
     } catch (e: any) {
       lastErr = e?.name === "TimeoutError" ? "Timed out" : String(e?.message || e);
       const retryable = /404|not found|not supported|model/i.test(lastErr);
