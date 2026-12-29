@@ -26,12 +26,12 @@ import {
 import { kitUrl, type Tab } from "@/lib/studio";
 import { DropMenu, Modal } from "./ui";
 
-const tabs: { id: Tab; icon: LucideIcon; label: string }[] = [
-  { id: "studio", icon: LayoutGrid, label: "Studio" },
-  { id: "analyzer", icon: Activity, label: "Analyzer" },
-  { id: "designer", icon: DraftingCompass, label: "Designer" },
-  { id: "projects", icon: FolderOpen, label: "Projects" },
-  { id: "integrations", icon: Blocks, label: "Integrations" },
+export const FOLDER_TABS: { id: Tab; num: string; icon: LucideIcon; label: string; color: string }[] = [
+  { id: "studio", num: "01", icon: LayoutGrid, label: "Studio", color: "#ff7e4d" },
+  { id: "analyzer", num: "02", icon: Activity, label: "Analyzer", color: "#fff5b5" },
+  { id: "designer", num: "03", icon: DraftingCompass, label: "Designer", color: "#cae5f0" },
+  { id: "projects", num: "04", icon: FolderOpen, label: "Projects", color: "#ffd6ec" },
+  { id: "integrations", num: "05", icon: Blocks, label: "Tools", color: "#d8f3dc" },
 ];
 function watchProfile(update: () => void) {
   window.addEventListener("storage", update);
@@ -55,6 +55,8 @@ export function WorkspaceBar({
   link,
   clear,
   onSignOut,
+  indexOpen,
+  onToggleIndex,
 }: {
   tab: Tab;
   go: (t: Tab) => void;
@@ -62,6 +64,8 @@ export function WorkspaceBar({
   link: () => void;
   clear: () => void;
   onSignOut?: () => void;
+  indexOpen?: boolean;
+  onToggleIndex?: () => void;
 }) {
   const [help, setHelp] = useState(false);
   const [settings, setSettings] = useState(false);
@@ -78,24 +82,31 @@ export function WorkspaceBar({
   }, [menu]);
   const active =
     tab === "models" || tab === "anaconda" ? "integrations" : tab === "organizer" ? "projects" : tab;
+  const activeFolder = FOLDER_TABS.find((t) => t.id === active) ?? FOLDER_TABS[0];
   const navigate = (t: Tab) => {
     go(t);
     setMenu(false);
   };
-  const links = tabs.map(({ id, label, icon: Icon }) => (
-    <button
-      type="button"
-      key={id}
-      onClick={() => navigate(id)}
-      aria-current={active === id ? "page" : undefined}
-    >
-      <Icon size={17.5} />
-      {label}
-    </button>
-  ));
+  const links = FOLDER_TABS.map(({ id, num, label, color, icon: Icon }) => {
+    const isActive = !indexOpen && active === id;
+    return (
+      <button
+        type="button"
+        key={id}
+        className={`anish-tab${isActive ? " is-active" : ""}`}
+        style={{ background: isActive ? "#fffefa" : color }}
+        onClick={() => navigate(id)}
+        aria-current={isActive ? "page" : undefined}
+      >
+        <Icon size={14} />
+        <span className="anish-tab-num">{num}</span>
+        <span>{label}</span>
+      </button>
+    );
+  });
   return (
     <>
-      <header className="topbar">
+      <header className="topbar anish-topnav">
         <div className="shell topbar-inner">
           <button
             type="button"
@@ -108,16 +119,17 @@ export function WorkspaceBar({
           </button>
           <button
             type="button"
-            className="wordmark"
-            onClick={() => navigate("studio")}
-            aria-label="Ram Antenna home"
+            className="wordmark anish-brand-pill"
+            style={{ background: activeFolder.color }}
+            onClick={() => (onToggleIndex ? onToggleIndex() : navigate("studio"))}
+            title={indexOpen ? "Back to active sheet" : "Open folder index"}
+            aria-label="Ram Antenna folder index"
           >
-            <Image priority unoptimized alt="" src="ram.svg" width={36} height={36} />
-            <span className="wordmark-name">Ram Antenna</span>
-            <span className="wordmark-aps">AP-S</span>
-            <span className="build-tag">v3.0</span>
+            <Image priority unoptimized alt="" src="ram.svg" width={22} height={22} />
+            <span className="wordmark-name">RAM ANTENNA</span>
+            <span className="anish-index-chip">{indexOpen ? "CLOSE" : "INDEX"}</span>
           </button>
-          <nav className="nav-links" aria-label="Main navigation">
+          <nav className="nav-links anish-tabs" aria-label="Main navigation">
             {links}
           </nav>
           <div className="utilities">

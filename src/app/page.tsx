@@ -28,7 +28,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { WorkspaceBar } from "@/components/WorkspaceBar";
+import { FOLDER_TABS, WorkspaceBar } from "@/components/WorkspaceBar";
 import { Simulation, type SimulationProps } from "@/components/Simulation";
 import { Designer, ProjectLibrary } from "@/components/DesignLibrary";
 import { AiDock, type Engine } from "@/components/AiDock";
@@ -125,6 +125,9 @@ function getServerAuthSnapshot(): "loading" {
 export default function Home() {
   const auth = useSyncExternalStore(subscribeAuth, getAuthSnapshot, getServerAuthSnapshot);
   const [tab, setTab] = useState<Tab>("studio");
+  const [indexOpen, setIndexOpen] = useState(false);
+  const [sheetAnim, setSheetAnim] = useState<"idle" | "dropping" | "rising">("idle");
+  const animTimer = useRef<number | null>(null);
   const [draft, setDraft] = useState<Design>(DEFAULT_DESIGN);
   const [current, setCurrent] = useState<Design>(DEFAULT_DESIGN);
   const [result, setResult] = useState<Results>(initialResult);
@@ -226,22 +229,45 @@ export default function Home() {
     window.addEventListener("popstate", sync);
     return () => window.removeEventListener("popstate", sync);
   }, []);
-  const go = useCallback((destination: Tab, section: Tool = "bridge") => {
-    setAssistant(false);
-    setReview(null);
-    setModal(null);
-    setLinkTarget(null);
-    setTab(destination);
-    if (destination === "integrations") {
-      setTool(section);
-      setToolsMounted(true);
-    }
-    const suffix = destination === "integrations" && section !== "bridge" ? `&tool=${section}` : "";
-    const path = location.pathname;
-    const href = destination === "studio" ? path : `${path}?tab=${destination}${suffix}`;
-    if (location.pathname + location.search !== href) history.pushState(null, "", href);
-    window.scrollTo({ top: 0, behavior: "instant" });
-  }, []);
+  const go = useCallback(
+    (destination: Tab, section: Tool = "bridge") => {
+      setAssistant(false);
+      setReview(null);
+      setModal(null);
+      setLinkTarget(null);
+      if (animTimer.current) {
+        window.clearTimeout(animTimer.current);
+        animTimer.current = null;
+      }
+
+      const commitNav = () => {
+        setIndexOpen(false);
+        setTab(destination);
+        if (destination === "integrations") {
+          setTool(section);
+          setToolsMounted(true);
+        }
+        const suffix = destination === "integrations" && section !== "bridge" ? `&tool=${section}` : "";
+        const path = location.pathname;
+        const href = destination === "studio" ? path : `${path}?tab=${destination}${suffix}`;
+        if (location.pathname + location.search !== href) history.pushState(null, "", href);
+        window.scrollTo({ top: 0, behavior: "instant" });
+        setSheetAnim("rising");
+        animTimer.current = window.setTimeout(() => {
+          setSheetAnim("idle");
+        }, 560);
+      };
+
+      if (indexOpen || destination === tab) {
+        commitNav();
+        return;
+      }
+
+      setSheetAnim("dropping");
+      animTimer.current = window.setTimeout(commitNav, 300);
+    },
+    [indexOpen, tab],
+  );
   const selectCstSource = (source: CSTSource) => {
     if (desktop.devices.cst.phase === "running") {
       notify("Wait for the current CST job to finish before changing projects.", true);
@@ -620,6 +646,8 @@ export default function Home() {
         openAI={openAssistant}
         link={showLinks}
         clear={showCaches}
+        indexOpen={indexOpen}
+        onToggleIndex={() => setIndexOpen((v) => !v)}
         onSignOut={() => {
           void signOutFirebase();
           saveAuthSession(null);
@@ -648,11 +676,58 @@ export default function Home() {
         />
       )}
 
-      <main className="shell page" key="workspace">
-        <div className="musign-ed-bar">
-          <span>(01) RAM ANTENNA / {tab.toUpperCase()}</span>
-          <span>FULL-WAVE EM STUDIO · {auth.provider === "google" ? `GOOGLE: ${auth.email}` : auth.name.toUpperCase()}</span>
-        </div>
+      {indexOpen ? (
+        <section className="anish-index-stage" aria-label="Workspace Folder Index">
+          <div className="anish-masthead">
+            <div className="anish-mh-left">
+              <span className="anish-mh-title">RAM ANTENNA</span>
+              <span className="anish-mh-sub">RF DESIGN / FULL-WAVE EM / MATLAB</span>
+            </div>
+            <div className="anish-mh-right">
+              <span className="anish-sticker-pill">PORTFOLIO INDEX / 2026 . VER . 02</span>
+            </div>
+          </div>
+          <div className="anish-folder-stack">
+            {FOLDER_TABS.map((f, idx) => (
+              <button
+                key={f.id}
+                type="button"
+                className={`anish-folder-band ${idx % 2 === 1 ? "is-right" : "is-left"}`}
+                style={{ background: f.color }}
+                onClick={() => go(f.id)}
+              >
+                <span className="anish-band-tab" style={{ background: f.color }}>
+                  <span>{f.num}</span>
+                  <span>{f.label}</span>
+                </span>
+                <span className="anish-band-body">
+                  <strong>{f.num} {f.label.toUpperCase()}</strong>
+                  <small>
+                    {f.id === "studio" && "3D RADIATION, S-PARAMETERS & LIVE SWEEP"}
+                    {f.id === "analyzer" && "0-ERROR OCR, PLOT DIGITIZER & REAL EM ML"}
+                    {f.id === "designer" && "SYNTHESIZE PATCH, DIPOLE & ARRAY GEOMETRY"}
+                    {f.id === "projects" && "SAVED DESIGNS, SWEEPS & AI ORGANIZER"}
+                    {f.id === "integrations" && "MATLAB, CST STUDIO SUITE & PYTHON BRIDGE"}
+                  </small>
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : (
+        <main
+          className={`shell page anish-sheet${
+            sheetAnim === "dropping" ? " is-dropping" : sheetAnim === "rising" ? " is-rising" : ""
+          }`}
+          key="workspace"
+        >
+          <div className="anish-sheet-bar">
+            <span>
+              <mark className="anish-hl-mark">{FOLDER_TABS.find((f) => f.id === tab)?.num ?? "01"}</mark>{" "}
+              RAM ANTENNA / {tab.toUpperCase()}
+            </span>
+            <span>{auth.provider === "google" ? `GOOGLE: ${auth.email}` : auth.name.toUpperCase()} · 2026 . VER . 02</span>
+          </div>
         {(tab === "studio" || tab === "designer") && (
           <>
             <div className="page-heading studio-heading">
@@ -843,24 +918,32 @@ export default function Home() {
             </div>
           </>
         )}
-      </main>
-      <footer className="musign-footer">
-        <div className="musign-ft-row">
-          <span>© 2026 RAM ANTENNA®</span>
-          <span>STUDIO · ANALYZER · DESIGNER · MATLAB</span>
-          <span>AP-S ELECTROMAGNETICS</span>
-          <button
-            type="button"
-            className="musign-top-btn"
-            onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-          >
-            BACK TO TOP ↑
-          </button>
-        </div>
-        <div className="musign-ft-wm" aria-hidden="true">
-          RAM ANTENNA®
-        </div>
-      </footer>
+          <footer className="anish-footer">
+            <div className="anish-ft-left">
+              <span className="anish-ft-label">RAM ANTENNA LAB</span>
+              <button type="button" className="hl" onClick={() => setIndexOpen(true)}>
+                OPEN FOLDER INDEX
+              </button>
+              <button type="button" className="hl" onClick={() => go("analyzer")}>
+                ANALYZER
+              </button>
+              <button type="button" className="hl" onClick={() => go("integrations")}>
+                MATLAB / CST
+              </button>
+            </div>
+            <div className="anish-ft-right">
+              <span>© 2026 RAM ANTENNA · AP-S</span>
+              <button
+                type="button"
+                className="hl"
+                onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+              >
+                TOP ↑
+              </button>
+            </div>
+          </footer>
+        </main>
+      )}
       <AiDock
         open={assistant}
         close={() => setAssistant(false)}
