@@ -67,14 +67,14 @@ export function NetworkPlots({ result, measured }: PlotProps) {
                 tickFormatter={(x) => `${Number(x.toFixed(4))}`}
                 domain={["dataMin", "dataMax"]}
                 unit=" GHz"
-                stroke="#9899a1"
+                stroke="#6E685E"
                 fontSize={11}
               />
-              <YAxis stroke="#9899a1" fontSize={11} domain={graph === "eff" ? [0, 100] : ["auto", "auto"]} />
+              <YAxis stroke="#6E685E" fontSize={11} domain={graph === "eff" ? [0, 100] : ["auto", "auto"]} />
               <Tooltip
                 contentStyle={{
-                  background: "#1b1d20",
-                  border: "1px solid #36383d",
+                  background: "#FFFFFF",
+                  border: "1px solid #D6CFC1",
                   borderRadius: 8,
                   fontSize: 12,
                 }}
@@ -83,15 +83,15 @@ export function NetworkPlots({ result, measured }: PlotProps) {
               <Legend />
               {graph === "z" ? (
                 <>
-                  <Line dataKey="real" name="Resistance" stroke="#FF8A3D" strokeWidth={2} dot={false} />
-                  <Line dataKey="imag" name="Reactance" stroke="#61b1ff" strokeWidth={2} dot={false} />
+                  <Line dataKey="real" name="Resistance" stroke="#C84B1F" strokeWidth={2} dot={false} />
+                  <Line dataKey="imag" name="Reactance" stroke="#1A56DB" strokeWidth={2} dot={false} />
                 </>
               ) : graph === "phase" ? (
-                <Line dataKey="phase" name="S11 phase" stroke="#FF8A3D" strokeWidth={2} dot={false} />
+                <Line dataKey="phase" name="S11 phase" stroke="#C84B1F" strokeWidth={2} dot={false} />
               ) : (
                 <>
-                  <Line dataKey="rad" name="Nominal radiation" stroke="#61b1ff" strokeWidth={2} dot={false} />
-                  <Line dataKey="total" name="Total" stroke="#FF8A3D" strokeWidth={2} dot={false} />
+                  <Line dataKey="rad" name="Nominal radiation" stroke="#1A56DB" strokeWidth={2} dot={false} />
+                  <Line dataKey="total" name="Total" stroke="#C84B1F" strokeWidth={2} dot={false} />
                 </>
               )}
             </LineChart>
@@ -125,11 +125,11 @@ export function NetworkPlots({ result, measured }: PlotProps) {
               ))}
               <polyline
                 fill="none"
-                stroke="#FF8A3D"
+                stroke="#C84B1F"
                 strokeWidth="2"
                 points={pts.map((p) => `${p.x},${p.y}`).join(" ")}
               />
-              <circle cx={middle.x} cy={middle.y} r="4" fill="#FF8A3D" stroke="white" />
+              <circle cx={middle.x} cy={middle.y} r="4" fill="#C84B1F" stroke="white" />
             </g>
           </svg>
           <div className="help-copy">

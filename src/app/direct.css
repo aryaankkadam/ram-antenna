@@ -33,10 +33,11 @@
   padding: 0 14px 0 19px;
   min-height: 57px;
   border: 1px solid var(--line);
-  background: #0D1420;
+  background: #FFFFFF;
   border-radius: 12px;
   justify-content: space-between;
   gap: 12px;
+  box-shadow: 0 1px 2px rgba(23, 22, 20, 0.04);
 }
 .solver-actions {
   gap: 19px;
@@ -57,20 +58,20 @@
   left: -20px;
   height: 21px;
   width: 1px;
-  background: #323439;
+  background: var(--line);
 }
 .solver-title,
 .app-row b,
 .paired-computer b,
 .link-targets b {
   font-size: 14px;
-  font-weight: 545;
+  font-weight: 580;
   letter-spacing: -0.015em;
-  color: #eeeeef;
+  color: var(--text);
 }
 .solver-mark {
   flex: none;
-  filter: drop-shadow(0 1px 1px #0003);
+  filter: drop-shadow(0 1px 1px #0001);
   transition: transform 0.17s ease;
 }
 .solver-button:hover .solver-mark {
@@ -79,10 +80,10 @@
 .solver-button:hover .solver-title,
 .cache-trigger:hover,
 .pair-settings summary:hover {
-  color: white;
+  color: var(--accent);
 }
 .solver-button:hover .device-state.phase-idle {
-  color: #bfc1c8;
+  color: var(--sub);
 }
 .device-state {
   gap: 6px;
@@ -90,35 +91,35 @@
   line-height: 1.35;
   white-space: nowrap;
   font-size: 12px;
-  font-weight: 440;
+  font-weight: 460;
   letter-spacing: 0;
 }
 .device-state i {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #797c85;
+  background: #A8A092;
   display: block;
 }
 .solver-button .device-state {
   margin-left: 4px;
 }
 .device-state.phase-connected {
-  color: #69deb0;
+  color: #0F7B56;
 }
 .device-state.phase-connected i {
-  background: #35D69A;
-  box-shadow: 0 0 7px #35D69A59;
+  background: #0F7B56;
+  box-shadow: 0 0 6px rgba(15, 123, 86, 0.4);
 }
 .device-state.phase-error {
-  color: #f3a277;
+  color: #C84B1F;
 }
 .device-state.phase-error i {
-  background: #FFA25E;
+  background: #C84B1F;
 }
 .device-state.phase-running,
 .device-state.phase-connecting {
-  color: #74baff;
+  color: #1A56DB;
 }
 .device-state.phase-running i,
 .device-state.phase-connecting i {
@@ -139,28 +140,28 @@
   gap: 7px;
   font-size: 13px;
   letter-spacing: -0.012em;
-  font-weight: 490;
+  font-weight: 520;
   height: 33px;
 }
 .cache-trigger {
-  color: #afb1ba;
-  font-weight: 455;
+  color: var(--sub);
+  font-weight: 480;
 }
 .connect-trigger {
-  background: #232428;
-  border: 1px solid #33455F;
-  color: #f4f4f6;
+  background: #FAF8F4;
+  border: 1px solid var(--field-edge);
+  color: var(--text);
   padding-inline: 12px;
   border-radius: 8px;
-  box-shadow: 0 1px 2px #0001;
+  box-shadow: 0 1px 2px rgba(23, 22, 20, 0.05);
 }
 .connect-trigger svg {
-  color: #f7f7fa;
+  color: var(--accent);
   stroke-width: 1.9;
 }
 .connect-trigger:hover {
-  background-color: #2b2d32;
-  border-color: #505359;
+  background-color: #FFFFFF;
+  border-color: var(--accent);
 }
 .modal:has(.link-content) {
   width: min(485px, calc(100% - 28px));

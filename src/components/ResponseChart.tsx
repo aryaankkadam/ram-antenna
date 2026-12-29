@@ -61,12 +61,12 @@ export function ResponseChart({
   const selected = choices.some(([id]) => id === trace) ? trace : "s11";
   const color =
     selected === "s11"
-      ? "#ff7936"
+      ? "#C84B1F"
       : selected === "vswr"
-        ? "#66c9ff"
+        ? "#1A56DB"
         : selected === "gain"
-          ? "#51d8a4"
-          : "#b0a2ff";
+          ? "#0F7B56"
+          : "#7C4D12";
   const values = data.map((p) => p[selected] ?? 0);
   const lo = values.reduce((a, b) => Math.min(a, b), Infinity),
     hi = values.reduce((a, b) => Math.max(a, b), -Infinity);
@@ -180,12 +180,12 @@ export function ResponseChart({
           height="100%"
           fontSize={11.5}
           fontFamily="'Geist Variable',Arial,sans-serif"
-          fill="#95979f"
+          fill="#6E685E"
         >
           <defs>
             <linearGradient id={fillId} x1="0" x2="0" y1="0" y2="1">
-              <stop offset="0%" stopColor={color} stopOpacity={0.21} />
-              <stop offset="95%" stopColor={color} stopOpacity={0.007} />
+              <stop offset="0%" stopColor={color} stopOpacity={0.18} />
+              <stop offset="95%" stopColor={color} stopOpacity={0.01} />
             </linearGradient>
           </defs>
           {Array.from({ length: steps + 1 }, (_, i) => {
@@ -197,7 +197,7 @@ export function ResponseChart({
                   x2={x1}
                   y1={Y(v)}
                   y2={Y(v)}
-                  stroke="#323439"
+                  stroke="#E5E0D5"
                   strokeDasharray={i === steps ? undefined : "3 4"}
                 />
                 <text x={x0 - 10} y={Y(v) + 4} textAnchor="end">
@@ -210,7 +210,7 @@ export function ResponseChart({
             const f = start + (i / ticks) * (end - start);
             return (
               <g key={i}>
-                <line x1={X(f)} x2={X(f)} y1={y0} y2={y1} stroke="#2c2e33" strokeDasharray="3 4" />
+                <line x1={X(f)} x2={X(f)} y1={y0} y2={y1} stroke="#ECE8DE" strokeDasharray="3 4" />
                 <text x={X(f)} y={y1 + 20} textAnchor="middle">
                   {Number(f.toFixed(xDigits))}
                 </text>
@@ -232,8 +232,8 @@ export function ResponseChart({
               x2={x1}
               y1={Y(target)}
               y2={Y(target)}
-              stroke="#989ba2"
-              strokeOpacity={0.58}
+              stroke="#8A8377"
+              strokeOpacity={0.62}
               strokeDasharray="6 5"
             />
           )}
@@ -246,13 +246,13 @@ export function ResponseChart({
             strokeLinejoin="round"
           />
           <line x1={x} x2={x} y1={y0} y2={y} stroke={color} strokeOpacity={0.75} strokeDasharray="4 4" />
-          <circle cx={x} cy={y} r={8} fill={color} opacity={0.17} />
-          <circle cx={x} cy={y} r={4} fill={color} stroke="#17181b" strokeWidth={1.5} />
+          <circle cx={x} cy={y} r={8} fill={color} opacity={0.16} />
+          <circle cx={x} cy={y} r={4} fill={color} stroke="#FFFFFF" strokeWidth={1.5} />
           <g
             transform={`translate(${Math.max(0, Math.min(w - tagWidth, tx - (left ? tagWidth : 0)))} ${ty - 15})`}
           >
-            <rect width={tagWidth} height="24" rx="5" fill="#222225" stroke={color} strokeOpacity={0.35} />
-            <text textAnchor="middle" fontWeight="500" x={tagWidth / 2} y="16" fill={color}>
+            <rect width={tagWidth} height="24" rx="5" fill="#FFFFFF" stroke={color} strokeOpacity={0.45} />
+            <text textAnchor="middle" fontWeight="600" x={tagWidth / 2} y="16" fill={color}>
               {tooltip}
             </text>
           </g>

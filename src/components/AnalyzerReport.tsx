@@ -215,27 +215,27 @@ function AllParameterGraphs({
         <div className="mini-chart" style={{ height: 290 }}>
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={unified} margin={{ left: -12, right: 14, top: 8, bottom: 0 }}>
-              <CartesianGrid stroke="#2d3036" strokeDasharray="3 3" />
+              <CartesianGrid stroke="#E5E0D5" strokeDasharray="3 3" />
               <XAxis
                 dataKey="freq"
                 type="number"
                 domain={["dataMin", "dataMax"]}
                 tickFormatter={(v) => Number(v.toFixed(2)).toString()}
                 unit=" GHz"
-                stroke="#9899a1"
+                stroke="#6E685E"
                 fontSize={11}
               />
-              <YAxis stroke="#9899a1" fontSize={11} unit=" dB" domain={["auto", 0]} />
+              <YAxis stroke="#6E685E" fontSize={11} unit=" dB" domain={["auto", 0]} />
               <Tooltip
-                contentStyle={{ background: "#1b1d20", border: "1px solid #36383d", borderRadius: 8, fontSize: 12 }}
+                contentStyle={{ background: "#FFFFFF", border: "1px solid #D6CFC1", borderRadius: 8, fontSize: 12 }}
                 formatter={(v) => `${Number(v).toFixed(2)} dB`}
               />
               <Legend />
               <ReferenceLine y={-10} stroke="#8f959f" strokeDasharray="4 4" label={{ value: "-10 dB", fill: "#9fa5b0", fontSize: 10 }} />
-              <Line dataKey="s11" name="S11 (Port 1)" stroke="#FF8A3D" strokeWidth={2.2} dot={false} />
+              <Line dataKey="s11" name="S11 (Port 1)" stroke="#C84B1F" strokeWidth={2.2} dot={false} />
               <Line dataKey="s22" name="S22 (Port 2)" stroke="#f2bd63" strokeWidth={1.8} strokeDasharray="5 3" dot={false} />
-              <Line dataKey="s12" name="S12 (Isolation)" stroke="#50d79b" strokeWidth={2} dot={false} />
-              <Line dataKey="s21" name="S21 (Coupling)" stroke="#61b1ff" strokeWidth={1.8} strokeDasharray="4 3" dot={false} />
+              <Line dataKey="s12" name="S12 (Isolation)" stroke="#0F7B56" strokeWidth={2} dot={false} />
+              <Line dataKey="s21" name="S21 (Coupling)" stroke="#1A56DB" strokeWidth={1.8} strokeDasharray="4 3" dot={false} />
             </LineChart>
           </ResponsiveContainer>
         </div>
@@ -253,14 +253,14 @@ function AllParameterGraphs({
           <div className="mini-chart">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={unified} margin={{ left: -14, right: 10, top: 8, bottom: 0 }}>
-                <CartesianGrid stroke="#2d3036" strokeDasharray="3 3" />
-                <XAxis dataKey="freq" type="number" domain={["dataMin", "dataMax"]} tickFormatter={(v) => Number(v.toFixed(2)).toString()} stroke="#9899a1" fontSize={11} />
-                <YAxis stroke="#9899a1" fontSize={11} domain={["auto", -5]} />
-                <Tooltip contentStyle={{ background: "#1b1d20", border: "1px solid #36383d", borderRadius: 8, fontSize: 12 }} formatter={(v) => `${Number(v).toFixed(2)} dB`} />
+                <CartesianGrid stroke="#E5E0D5" strokeDasharray="3 3" />
+                <XAxis dataKey="freq" type="number" domain={["dataMin", "dataMax"]} tickFormatter={(v) => Number(v.toFixed(2)).toString()} stroke="#6E685E" fontSize={11} />
+                <YAxis stroke="#6E685E" fontSize={11} domain={["auto", -5]} />
+                <Tooltip contentStyle={{ background: "#FFFFFF", border: "1px solid #D6CFC1", borderRadius: 8, fontSize: 12 }} formatter={(v) => `${Number(v).toFixed(2)} dB`} />
                 <Legend />
-                <ReferenceLine y={-20} stroke="#50d79b" strokeDasharray="4 4" label={{ value: "-20 dB", fill: "#50d79b", fontSize: 10 }} />
-                <Line dataKey="s12" name="S12" stroke="#50d79b" strokeWidth={2} dot={false} />
-                <Line dataKey="s21" name="S21" stroke="#61b1ff" strokeWidth={1.8} strokeDasharray="4 3" dot={false} />
+                <ReferenceLine y={-20} stroke="#0F7B56" strokeDasharray="4 4" label={{ value: "-20 dB", fill: "#0F7B56", fontSize: 10 }} />
+                <Line dataKey="s12" name="S12" stroke="#0F7B56" strokeWidth={2} dot={false} />
+                <Line dataKey="s21" name="S21" stroke="#1A56DB" strokeWidth={1.8} strokeDasharray="4 3" dot={false} />
               </LineChart>
             </ResponsiveContainer>
           </div>
@@ -271,12 +271,12 @@ function AllParameterGraphs({
           <div className="mini-chart">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={unified} margin={{ left: -16, right: 10, top: 8, bottom: 0 }}>
-                <CartesianGrid stroke="#2d3036" strokeDasharray="3 3" />
-                <XAxis dataKey="freq" type="number" domain={["dataMin", "dataMax"]} tickFormatter={(v) => Number(v.toFixed(2)).toString()} stroke="#9899a1" fontSize={11} />
-                <YAxis stroke="#9899a1" fontSize={11} domain={[1, "auto"]} />
-                <Tooltip contentStyle={{ background: "#1b1d20", border: "1px solid #36383d", borderRadius: 8, fontSize: 12 }} formatter={(v) => Number(v).toFixed(3)} />
+                <CartesianGrid stroke="#E5E0D5" strokeDasharray="3 3" />
+                <XAxis dataKey="freq" type="number" domain={["dataMin", "dataMax"]} tickFormatter={(v) => Number(v.toFixed(2)).toString()} stroke="#6E685E" fontSize={11} />
+                <YAxis stroke="#6E685E" fontSize={11} domain={[1, "auto"]} />
+                <Tooltip contentStyle={{ background: "#FFFFFF", border: "1px solid #D6CFC1", borderRadius: 8, fontSize: 12 }} formatter={(v) => Number(v).toFixed(3)} />
                 <ReferenceLine y={2} stroke="#f2bd63" strokeDasharray="4 4" label={{ value: "2:1", fill: "#f2bd63", fontSize: 10 }} />
-                <Line dataKey="vswr" name="VSWR" stroke="#66c9ff" strokeWidth={2} dot={false} />
+                <Line dataKey="vswr" name="VSWR" stroke="#1A56DB" strokeWidth={2} dot={false} />
               </LineChart>
             </ResponsiveContainer>
           </div>
@@ -287,11 +287,11 @@ function AllParameterGraphs({
           <div className="mini-chart">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={gainEff} margin={{ left: -16, right: 10, top: 8, bottom: 0 }}>
-                <CartesianGrid stroke="#2d3036" strokeDasharray="3 3" />
-                <XAxis dataKey="freq" type="number" domain={["dataMin", "dataMax"]} tickFormatter={(v) => Number(v.toFixed(2)).toString()} stroke="#9899a1" fontSize={11} />
-                <YAxis stroke="#9899a1" fontSize={11} domain={["auto", "auto"]} />
-                <Tooltip contentStyle={{ background: "#1b1d20", border: "1px solid #36383d", borderRadius: 8, fontSize: 12 }} formatter={(v) => `${Number(v).toFixed(2)} dBi`} />
-                <Line dataKey="gain" name="Realized Gain" stroke="#50d79b" strokeWidth={2} dot={false} />
+                <CartesianGrid stroke="#E5E0D5" strokeDasharray="3 3" />
+                <XAxis dataKey="freq" type="number" domain={["dataMin", "dataMax"]} tickFormatter={(v) => Number(v.toFixed(2)).toString()} stroke="#6E685E" fontSize={11} />
+                <YAxis stroke="#6E685E" fontSize={11} domain={["auto", "auto"]} />
+                <Tooltip contentStyle={{ background: "#FFFFFF", border: "1px solid #D6CFC1", borderRadius: 8, fontSize: 12 }} formatter={(v) => `${Number(v).toFixed(2)} dBi`} />
+                <Line dataKey="gain" name="Realized Gain" stroke="#0F7B56" strokeWidth={2} dot={false} />
               </LineChart>
             </ResponsiveContainer>
           </div>
@@ -302,13 +302,13 @@ function AllParameterGraphs({
           <div className="mini-chart">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={gainEff} margin={{ left: -16, right: 10, top: 8, bottom: 0 }}>
-                <CartesianGrid stroke="#2d3036" strokeDasharray="3 3" />
-                <XAxis dataKey="freq" type="number" domain={["dataMin", "dataMax"]} tickFormatter={(v) => Number(v.toFixed(2)).toString()} stroke="#9899a1" fontSize={11} />
-                <YAxis stroke="#9899a1" fontSize={11} domain={[0, 100]} />
-                <Tooltip contentStyle={{ background: "#1b1d20", border: "1px solid #36383d", borderRadius: 8, fontSize: 12 }} formatter={(v) => `${Number(v).toFixed(1)}%`} />
+                <CartesianGrid stroke="#E5E0D5" strokeDasharray="3 3" />
+                <XAxis dataKey="freq" type="number" domain={["dataMin", "dataMax"]} tickFormatter={(v) => Number(v.toFixed(2)).toString()} stroke="#6E685E" fontSize={11} />
+                <YAxis stroke="#6E685E" fontSize={11} domain={[0, 100]} />
+                <Tooltip contentStyle={{ background: "#FFFFFF", border: "1px solid #D6CFC1", borderRadius: 8, fontSize: 12 }} formatter={(v) => `${Number(v).toFixed(1)}%`} />
                 <Legend />
-                <Line dataKey="radEff" name="Radiation Eff." stroke="#61b1ff" strokeWidth={2} dot={false} />
-                <Line dataKey="totEff" name="Total Eff." stroke="#FF8A3D" strokeWidth={2} dot={false} />
+                <Line dataKey="radEff" name="Radiation Eff." stroke="#1A56DB" strokeWidth={2} dot={false} />
+                <Line dataKey="totEff" name="Total Eff." stroke="#C84B1F" strokeWidth={2} dot={false} />
               </LineChart>
             </ResponsiveContainer>
           </div>

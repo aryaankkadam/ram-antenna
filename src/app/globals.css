@@ -3,44 +3,39 @@
 @import "./direct.css";
 
 :root {
-  color-scheme: dark;
-  /* Midnight Lab palette: deep ink navy surfaces, copper signal accent,
-     cyan as the rare secondary data colour. Designed, not themed. */
-  --bg: #060A12;
-  --panel: #0E1624;
-  --panel-2: #111A2B;
-  --input: #0B1220;
-  --line: #1E2C44;
-  --field-edge: #2A3B5C;
-  --text: #EDF2F9;
-  --sub: #A7B4C9;
-  --muted: #73839E;
-  --accent: #FF8A3D;
-  --accent-2: #FFA25E;
-  --signal: #38D6F5;
-  --positive: #35D69A;
-  --error: #FF7A6B;
+  color-scheme: light;
+  /* Atelier Copper & Warm Stone: tactile daylight editorial + precision RF instrument.
+     Warm alabaster paper, crisp ivory cards, etched PCB copper, deep VNA cobalt. */
+  --bg: #F4F1EA;
+  --panel: #FFFFFF;
+  --panel-2: #ECE7DC;
+  --input: #FAF8F4;
+  --line: #E2DDD2;
+  --field-edge: #CBC4B5;
+  --text: #171614;
+  --sub: #57524A;
+  --muted: #7D776D;
+  --accent: #C84B1F;
+  --accent-2: #A83B15;
+  --signal: #1A56DB;
+  --positive: #0F7B56;
+  --error: #C93628;
   --font: "Geist Variable", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --display: "Space Grotesk Variable", "Geist Variable", Inter, sans-serif;
   --code: "Geist Mono Variable", ui-monospace, monospace;
   --gap: clamp(16px, 1.48vw, 24px);
   --gutter: clamp(28px, 4.7vw, 92px);
   --inset: clamp(21px, 1.83vw, 32px);
-  --radius: 16px;
+  --radius: 14px;
   --stage-height: clamp(492px, 36.5vw, 580px);
 }
 html,
 body {
   margin: 0;
-  /* Signature backdrop: copper lab-glow top-left, signal-cyan top-right,
-     faint engineering blueprint grid pinned behind everything. */
   background-color: var(--bg);
   background-image:
-    radial-gradient(1100px 520px at 10% -6%, rgba(255, 138, 61, 0.10), transparent 55%),
-    radial-gradient(940px 500px at 92% -4%, rgba(56, 214, 245, 0.07), transparent 55%),
-    linear-gradient(rgba(122, 158, 214, 0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(122, 158, 214, 0.05) 1px, transparent 1px);
-  background-size: auto, auto, 32px 32px, 32px 32px;
+    radial-gradient(1000px 440px at 8% -4%, rgba(200, 75, 31, 0.055), transparent 60%),
+    radial-gradient(880px 420px at 94% -4%, rgba(26, 86, 219, 0.045), transparent 60%);
   background-attachment: fixed;
   color: var(--text);
   font-family: var(--font);
@@ -1992,210 +1987,245 @@ dialog::backdrop {
 
 /* ============================================================
    DESIGN SYSTEM v3 — "Midnight Lab"
-   Curated overrides: glass topbar, display typography (Space Grotesk),
-   copper-gradient actions, layered panels, pill segmented controls,
-   signal-cyan data accents. Loaded last in globals.css so these win
-   over workspaces.css / direct.css at equal specificity.
+   ============================================================
+   Atelier Copper & Warm Stone — Crisp Daylight Instrument UI
    ============================================================ */
 
-/* --- Topbar: frosted glass with copper->cyan hairline --- */
+/* --- Topbar: crisp ivory frosted bar with warm hairline --- */
 .topbar {
-  background: rgba(7, 11, 19, 0.82);
-  -webkit-backdrop-filter: blur(16px) saturate(1.4);
-  backdrop-filter: blur(16px) saturate(1.4);
+  background: rgba(244, 241, 234, 0.88);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  backdrop-filter: blur(14px) saturate(1.2);
   border-bottom: 1px solid var(--line);
-  box-shadow: 0 12px 32px -18px rgba(0, 0, 0, 0.7);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.7), 0 8px 24px -18px rgba(23, 22, 20, 0.14);
 }
 .topbar::after {
   content: "";
   position: absolute;
   left: 0; right: 0; bottom: -1px;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(255, 138, 61, 0.55) 22%, rgba(56, 214, 245, 0.45) 78%, transparent);
+  height: 2px;
+  background: linear-gradient(90deg, transparent, rgba(200, 75, 31, 0.45) 18%, rgba(26, 86, 219, 0.35) 82%, transparent);
   pointer-events: none;
 }
-.topbar-inner { height: 68px; }
+.topbar-inner { height: 66px; }
 .wordmark {
   font-family: var(--display);
   letter-spacing: -0.035em;
-  font-weight: 650;
+  font-weight: 700;
+  color: var(--text);
 }
 .wordmark img {
-  width: 36px;
-  border-radius: 10px;
-  box-shadow: 0 0 0 1px rgba(255, 162, 94, 0.35), 0 6px 18px -6px rgba(255, 138, 61, 0.55);
+  width: 34px;
+  border-radius: 9px;
+  box-shadow: 0 0 0 1px rgba(200, 75, 31, 0.28), 0 4px 12px -4px rgba(200, 75, 31, 0.25);
 }
-.wordmark-aps { color: var(--accent-2); }
+.wordmark-aps { color: var(--accent); }
 .build-tag {
   font-family: var(--code);
-  color: var(--accent-2);
-  border-color: rgba(255, 162, 94, 0.4);
-  background: rgba(255, 138, 61, 0.10);
-  letter-spacing: 0.12em;
+  color: var(--accent);
+  border-color: rgba(200, 75, 31, 0.28);
+  background: rgba(200, 75, 31, 0.08);
+  letter-spacing: 0.1em;
 }
-.nav-links > button { transition: color 0.18s ease; }
+.nav-links > button {
+  color: var(--sub);
+  transition: color 0.18s ease;
+}
+.nav-links > button:hover,
+.nav-links > button[aria-current] {
+  color: var(--text);
+}
 .nav-links > button[aria-current]::after {
   height: 2.5px;
   border-radius: 999px;
-  background: linear-gradient(90deg, var(--accent), var(--signal));
-  box-shadow: 0 0 12px rgba(255, 138, 61, 0.65);
+  background: var(--accent);
 }
 .assistant-trigger {
-  background: linear-gradient(180deg, #22150C, #170E07);
-  border-color: rgba(255, 162, 94, 0.45);
-  box-shadow: inset 0 1px 0 rgba(255, 190, 138, 0.18), 0 6px 18px -10px rgba(255, 138, 61, 0.7);
+  background: #FFFFFF;
+  color: var(--text);
+  border: 1px solid var(--field-edge);
+  box-shadow: 0 1px 2px rgba(23, 22, 20, 0.06);
   border-radius: 999px;
 }
 .assistant-trigger:hover {
-  background: linear-gradient(180deg, #2E1B0F, #1D1108);
-  border-color: rgba(255, 162, 94, 0.75);
-  color: #FFBE8A;
+  background: #FAF8F4;
+  border-color: var(--accent);
+  color: var(--accent);
 }
 .avatar {
-  background: linear-gradient(140deg, #FF9A4D, #B6541E);
-  color: #FFF3E6;
-  border-color: rgba(255, 190, 138, 0.5);
-  box-shadow: 0 4px 14px -6px rgba(255, 138, 61, 0.8);
+  background: var(--accent);
+  color: #FFFFFF;
+  border-color: rgba(200, 75, 31, 0.3);
+  box-shadow: 0 2px 8px -2px rgba(200, 75, 31, 0.45);
 }
 
-/* --- Headings: display face, tighter optical sizing --- */
+/* --- Headings: Space Grotesk editorial display --- */
 .page-heading h1,
 .headline h1 {
   font-family: var(--display);
-  letter-spacing: -0.028em;
-  font-weight: 620;
+  letter-spacing: -0.03em;
+  font-weight: 700;
+  color: var(--text);
 }
 .panel-title h2,
 .block-panel h2,
 .panel h2 {
   font-family: var(--display);
-  letter-spacing: -0.018em;
-  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-weight: 650;
+  color: var(--text);
 }
-.title-icon { color: var(--accent); filter: drop-shadow(0 0 6px rgba(255, 138, 61, 0.45)); }
+.title-icon { color: var(--accent); }
 
-/* --- Panels: layered surface, top highlight, deep soft shadow --- */
+/* --- Panels: crisp ivory paper cards with tactile stone elevation --- */
 .panel {
-  background: linear-gradient(180deg, #101827 0%, #0C1220 100%);
-  border-color: var(--line);
-  border-radius: 18px;
+  background: #FFFFFF;
+  border: 1px solid var(--line);
+  border-radius: 14px;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.04),
-    0 24px 48px -28px rgba(0, 0, 0, 0.85);
+    0 1px 2px rgba(23, 22, 20, 0.04),
+    0 10px 26px -16px rgba(23, 22, 20, 0.10);
 }
 .modal, .ai-drawer {
-  background: linear-gradient(180deg, #101827, #0B111E);
-  border-color: #2C3E5E;
-  box-shadow: 0 32px 90px -24px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  background: #FFFFFF;
+  border: 1px solid var(--field-edge);
+  box-shadow: 0 28px 72px -18px rgba(23, 22, 20, 0.24);
 }
-.ai-drawer { border-radius: 20px 0 0 20px; }
+.ai-drawer { border-radius: 18px 0 0 18px; }
 
-/* --- Buttons: gradient primary, lifted hover, inset sheen --- */
+/* --- Buttons: tactile instrument keys --- */
 .btn {
-  border-radius: 11px;
-  background: linear-gradient(180deg, #16202F, #0F1725);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 2px 6px -2px rgba(0, 0, 0, 0.6);
+  border-radius: 9px;
+  background: #FAF8F4;
+  border: 1px solid var(--field-edge);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgba(23, 22, 20, 0.05);
   transition: transform 0.14s ease, border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.18s ease, color 0.15s ease;
 }
 .btn:hover:not(:disabled) {
   transform: translateY(-1px);
-  border-color: #3D5478;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 10px 22px -12px rgba(0, 0, 0, 0.8);
+  background: #FFFFFF;
+  border-color: #A8A092;
+  box-shadow: 0 6px 14px -8px rgba(23, 22, 20, 0.18);
 }
 .btn:active:not(:disabled) { transform: translateY(0); }
 .btn.accent {
-  background: linear-gradient(135deg, #FFA04D 0%, #FF8A3D 45%, #F5711F 100%);
-  border-color: rgba(255, 190, 138, 0.65);
-  color: #241105;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.45),
-    0 10px 26px -10px rgba(255, 138, 61, 0.75);
+  background: var(--accent);
+  border-color: var(--accent-2);
+  color: #FFFFFF;
+  box-shadow: 0 4px 12px -4px rgba(200, 75, 31, 0.45);
 }
 .btn.accent:hover:not(:disabled) {
-  background: linear-gradient(135deg, #FFAE66 0%, #FF9848 45%, #FB7E2B 100%);
-  border-color: rgba(255, 210, 154, 0.85);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.5),
-    0 14px 32px -10px rgba(255, 138, 61, 0.85);
+  background: var(--accent-2);
+  border-color: #8E3010;
+  box-shadow: 0 8px 18px -6px rgba(200, 75, 31, 0.55);
 }
 .btn.bright {
-  background: linear-gradient(180deg, #F4F8FD, #DCE6F2);
-  border-color: #E6EDF7;
-  color: #0B1220;
+  background: #171614;
+  border-color: #171614;
+  color: #FAF8F4;
 }
 .btn.small-btn { border-radius: 8px; }
 
-/* --- Segmented: pill track with copper-tinted active state --- */
+/* --- Segmented: recessed stone track with crisp white active pill --- */
 .segmented {
-  background: #070C15;
-  border-color: var(--line);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
   border-radius: 999px;
   padding: 3px;
 }
-.segmented > button { border-radius: 999px; }
+.segmented > button {
+  border-radius: 999px;
+  color: var(--sub);
+}
 .segmented > button[aria-pressed="true"] {
-  background: linear-gradient(180deg, #2A1A10, #1D1209);
-  border-color: rgba(255, 162, 94, 0.5);
-  color: #FFC978;
-  box-shadow: inset 0 1px 0 rgba(255, 190, 138, 0.15), 0 4px 12px -6px rgba(0, 0, 0, 0.7);
+  background: #FFFFFF;
+  border-color: var(--field-edge);
+  color: var(--accent);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(23, 22, 20, 0.10);
 }
 
-/* --- Fields: deeper wells, copper focus ring --- */
+/* --- Fields: warm cream wells, crisp copper focus ring --- */
 select, .text-field, .modal-form label > input, .form-field > input, .search-input,
 .code-area, .chat-box {
-  background-color: #0A101D;
-  border-radius: 10px;
+  background-color: var(--input);
+  border-color: var(--field-edge);
+  color: var(--text);
+  border-radius: 9px;
 }
 select:hover, .text-field:hover, .modal-form label > input:hover,
 .form-field > input:hover, .search-input:hover {
-  border-color: #3D5478;
-  background-color: #0D1524;
+  border-color: #A8A092;
+  background-color: #FFFFFF;
 }
 select:focus-visible, .text-field:focus, .frequency-value:focus-within,
 .modal-form label > input:focus, .search-input:focus-within,
 .form-field > input:focus, .chat-box:focus-within, .code-area:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(255, 138, 61, 0.22);
+  background-color: #FFFFFF;
+  box-shadow: 0 0 0 3px rgba(200, 75, 31, 0.14);
 }
 
 /* --- Tags / chips --- */
 .tag {
   border-radius: 999px;
-  background: rgba(56, 214, 245, 0.07);
-  border-color: rgba(56, 214, 245, 0.18);
-  color: #B9CBE4;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  color: var(--sub);
   font-size: 11.5px;
+  font-weight: 500;
   letter-spacing: 0.01em;
+}
+.tag.ok {
+  background: rgba(15, 123, 86, 0.10);
+  border-color: rgba(15, 123, 86, 0.28);
+  color: #0D6848;
+}
+.tag.warn {
+  background: rgba(200, 75, 31, 0.10);
+  border-color: rgba(200, 75, 31, 0.28);
+  color: #A83B15;
 }
 
 /* --- Links & focus --- */
-.link-btn { color: var(--accent-2); }
-.link-btn:hover { color: #FFBE8A; text-decoration: underline; text-underline-offset: 3px; }
+.link-btn { color: var(--accent); }
+.link-btn:hover { color: var(--accent-2); text-decoration: underline; text-underline-offset: 3px; }
 button:focus-visible, a:focus-visible, [tabindex]:focus-visible, summary:focus-visible {
   outline-color: var(--accent);
-  box-shadow: 0 0 0 4px rgba(255, 138, 61, 0.18);
+  box-shadow: 0 0 0 3px rgba(200, 75, 31, 0.18);
 }
-::selection { background: rgba(255, 138, 61, 0.42); color: #FFF6EC; }
+::selection { background: rgba(200, 75, 31, 0.22); color: #171614; }
 
-/* --- Scrollbars: slim, blue-steel with copper hover --- */
-* { scrollbar-color: #2A3B5C transparent; }
+/* --- Scrollbars: subtle warm stone --- */
+* { scrollbar-color: #C9C2B4 transparent; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb {
-  background: #22314E;
+  background: #CEC7B9;
   border-radius: 999px;
   border: 2px solid transparent;
   background-clip: padding-box;
 }
-::-webkit-scrollbar-thumb:hover { background: #C46A28; background-clip: padding-box; border: 2px solid transparent; }
+::-webkit-scrollbar-thumb:hover { background: var(--accent); background-clip: padding-box; border: 2px solid transparent; }
 ::-webkit-scrollbar-track { background: transparent; }
 
-/* --- Stage & tables: quiet hover wash --- */
-.field-panel { background: linear-gradient(180deg, #0E1624, #0A0F1B); }
+/* --- 3D Radiation Viewport: sleek dark instrument display mounted in ivory chassis --- */
+.field-panel {
+  background: #171614;
+  border-color: #2B2925;
+  color: #F4F1EA;
+}
+.field-panel .panel-title h2,
+.field-panel .field-metric div {
+  color: #F4F1EA;
+}
+.field-panel .field-metric p,
+.field-panel .field-metric span {
+  color: #A7A094;
+}
 .board-display {
   background:
-    radial-gradient(ellipse at 50% 48%, rgba(255, 138, 61, 0.06), transparent 70%),
-    radial-gradient(ellipse at 50% 48%, #16202F, transparent 72%),
-    linear-gradient(rgba(122, 158, 214, 0.07) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(122, 158, 214, 0.07) 1px, transparent 1px);
-  background-size: 100% 100%, 100% 100%, 28px 28px, 28px 28px;
+    radial-gradient(ellipse at 50% 48%, rgba(200, 75, 31, 0.10), transparent 70%),
+    radial-gradient(ellipse at 50% 48%, #211F1C, #141311 75%);
 }
+
