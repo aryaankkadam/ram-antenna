@@ -296,7 +296,7 @@ export function LoginPage({ onSuccess }: Props) {
                   <User size={16} />
                   <input
                     type="text"
-                    placeholder="Aryan Kadam"
+                    placeholder="Shri Ram APS Engineer"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     autoComplete="name"

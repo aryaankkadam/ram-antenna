@@ -131,7 +131,7 @@ export function ResearchPaper({ design: studioDesign, result: studioResult, anal
     conclusion?: string;
   }>({});
   const title = edits.title ?? defaultTitle;
-  const [authors, setAuthors] = useState("Aryan Kadam, Shri Ram APS RF Lab");
+  const [authors, setAuthors] = useState("Shri Ram APS RF Lab");
   const [affiliation, setAffiliation] = useState("Department of Electronics & RF Engineering");
   const abstractText = edits.abstract ?? generated.abstract;
   const keywordsText = edits.keywords ?? defaultKeywords;
