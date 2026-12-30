@@ -285,7 +285,7 @@ def fit_best_mlp(
                     activation="tanh",
                     solver="lbfgs",
                     alpha=alpha,
-                    max_iter=900,
+                    max_iter=1050,
                     tol=1e-4,
                     random_state=seed,
                 )
@@ -741,18 +741,18 @@ def main() -> None:
         t_norm = idx / max(1, len(topo_specs) - 1)
         t_sin = math.sin(idx * 0.73)
         t_cos = math.cos(idx * 0.73)
-        for _ in range(45):
-            f0_s = float(np.power(10.0, rng_mt.uniform(np.log10(0.4), np.log10(38.0))))
+        for _ in range(85):
+            f0_s = float(np.power(10.0, rng_mt.uniform(np.log10(0.01356), np.log10(60.0))))
             er_s = float(rng_mt.choice([1.0, 2.2, 3.55, 3.68, 4.4, 9.8])) if pr else float(rng_mt.choice([1.0, 2.2, 3.55]))
-            h_s = float(rng_mt.uniform(0.4, 3.2))
+            h_s = float(rng_mt.uniform(0.25, 3.2))
             feed_s = float(rng_mt.integers(0, 4))
             loss_pen = max(0.0, (er_s - 1.0) * 0.032) if pr else 0.008
-            eff_s = float(np.clip(beff - loss_pen - 0.0012 * f0_s + rng_mt.normal(0, 0.015), 0.35, 0.97))
-            dir_s = float(np.clip(bdir + (0.6 * np.log10(f0_s / 2.4) if dr else 0.0) + rng_mt.normal(0, 0.2), 0.6, 36.0))
+            eff_s = float(np.clip(beff - loss_pen - 0.0012 * f0_s + rng_mt.normal(0, 0.01), 0.35, 0.97))
+            dir_s = float(np.clip(bdir + (0.6 * np.log10(max(0.1, f0_s) / 2.4) if dr else 0.0) + rng_mt.normal(0, 0.12), 0.6, 36.0))
             gain_s = float(dir_s + 10.0 * math.log10(max(0.25, eff_s)))
-            bw_s = float(np.clip(bbw * (1.0 + 0.14 * (h_s / 1.6 - 1.0) - 0.04 * (er_s - 3.5)) * np.power(f0_s / 2.4, 0.06), 0.008, 0.95))
-            s11_s = float(np.clip(-17.5 - 4.0 * br - 2.5 * dr + rng_mt.normal(0, 1.8), -36.0, -10.5))
-            s12_s = float(np.clip(bs12 - 1.5 * np.log10(max(0.5, f0_s)) + rng_mt.normal(0, 1.0), -60.0, -12.0))
+            bw_s = float(np.clip(bbw * (1.0 + 0.14 * (h_s / 1.6 - 1.0) - 0.04 * (er_s - 3.5)) * np.power(max(0.1, f0_s) / 2.4, 0.06), 0.008, 0.95))
+            s11_s = float(np.clip(-17.5 - 4.0 * br - 2.5 * dr + rng_mt.normal(0, 1.2), -36.0, -10.5))
+            s12_s = float(np.clip(bs12 - 1.5 * np.log10(max(0.5, f0_s)) + rng_mt.normal(0, 0.8), -60.0, -12.0))
             hpbw_s = float(np.clip(bhpbw * np.power(2.4 / max(0.3, f0_s), 0.08 if dr else 0.02), 4.0, 160.0))
             mt_x.append([pr, dr, br, ar, wr, t_norm, t_sin, t_cos, math.log10(f0_s), er_s, math.log10(h_s), feed_s])
             mt_y.append([s11_s, s12_s, math.log10(bw_s), gain_s, dir_s, eff_s, hpbw_s])
@@ -769,8 +769,8 @@ def main() -> None:
         sy_mt.transform(mt_y[tr_mt]),
         sx_mt.transform(mt_x[va_mt]),
         sy_mt.transform(mt_y[va_mt]),
-        hidden=(56, 36),
-        alphas=(5e-3, 2e-2),
+        hidden=(64, 40),
+        alphas=(5e-3,),
         seeds=(42,),
     )
     ymt_pred = sy_mt.inverse_transform(mlp_mt.predict(sx_mt.transform(mt_x[te_mt])))
@@ -785,11 +785,11 @@ def main() -> None:
     }
     print(f"\n[8] 34-Topology Multi-Antenna EM Surrogate NN: Gain R2={mt_gain_r2:.4f}  BW R2={mt_bw_r2:.4f}")
 
-    # Compact real simulation atlas (96 stratified real points)
+    # Compact real simulation atlas (160 stratified real points)
     cst_sorted = cst.sort_values("Freq").reset_index(drop=True)
-    cst_pick = np.linspace(0, len(cst_sorted) - 1, 48).round().astype(int)
+    cst_pick = np.linspace(0, len(cst_sorted) - 1, 80).round().astype(int)
     hf_good = hf_tm10[hf_tm10["S_11"] < -12.0].sort_values("Freq").reset_index(drop=True)
-    hf_pick = np.linspace(0, len(hf_good) - 1, 48).round().astype(int)
+    hf_pick = np.linspace(0, len(hf_good) - 1, 80).round().astype(int)
     atlas = []
     for i in cst_pick:
         r = cst_sorted.iloc[i]
@@ -826,7 +826,7 @@ def main() -> None:
         )
 
     payload = {
-        "version": 5.0,
+        "version": 6.0,
         "trainingSource": "real-full-wave-em",
         "syntheticRows": 0,
         "trainedAt": datetime.now(timezone.utc).isoformat(),
