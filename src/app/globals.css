@@ -3226,6 +3226,255 @@ button.primary:hover,
   }
 }
 
+/* ============================================================================
+   THEME 2: JUNSAN ARCHIVE (inspired by https://junsan.observerdesign.com/)
+   Tactile Swiss-Editorial Archive: gallery white, ruled archival paper,
+   deep espresso grayboard (#52453B / #261F1A), terracotta ochre (#DC9662).
+   ============================================================================ */
+html[data-theme="junsan"] {
+  --bg: #FAF9F5;
+  --panel: #FFFFFF;
+  --panel-2: #F2EFE8;
+  --input: #FCFBF8;
+  --line: rgba(38, 31, 26, 0.16);
+  --field-edge: rgba(38, 31, 26, 0.34);
+  --text: #261F1A;
+  --sub: #5A5750;
+  --muted: #6A6056;
+  --accent: #DC9662;
+  --accent-2: #B06444;
+  --signal: #3A3531;
+  --positive: #3D5A45;
+  --error: #9E3B2B;
+  --display: Georgia, "Cormorant Garamond", "Times New Roman", serif;
+  --radius: 2px;
+}
+
+html[data-theme="junsan"],
+html[data-theme="junsan"] body {
+  background-color: #FAF9F5;
+  background-image:
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.72), rgba(238, 236, 228, 0.42)),
+    repeating-linear-gradient(to bottom, transparent 0 27px, rgba(28, 29, 31, 0.035) 27px 28px);
+  color: #261F1A;
+}
+
+html[data-theme="junsan"] h1,
+html[data-theme="junsan"] h2,
+html[data-theme="junsan"] .anish-mh-title,
+html[data-theme="junsan"] .login-ed-hero h1 {
+  font-family: Georgia, "Cormorant Garamond", "Times New Roman", serif;
+  letter-spacing: -0.015em;
+  color: #1B1511;
+}
+
+/* Gallery-White Top Header */
+html[data-theme="junsan"] .anish-topnav {
+  background: #FFFFFF;
+  border-bottom: 1px solid #261F1A;
+  box-shadow: 0 2px 10px rgba(26, 19, 14, 0.05);
+}
+html[data-theme="junsan"] .anish-brand-pill {
+  background: #261F1A !important;
+  color: #F8F7F2;
+  border: 1px solid #261F1A;
+  border-radius: 2px;
+}
+html[data-theme="junsan"] .anish-brand-pill .wordmark-name {
+  color: #F8F7F2;
+  font-family: Georgia, "Cormorant Garamond", serif;
+  letter-spacing: 0.08em;
+}
+html[data-theme="junsan"] .anish-index-chip {
+  background: #DC9662;
+  color: #1B1511;
+  border-radius: 1px;
+}
+html[data-theme="junsan"] .anish-tab {
+  border-radius: 3px 3px 0 0;
+  border: 1px solid rgba(38, 31, 26, 0.25);
+  border-bottom: none;
+  color: #6A6056;
+  background: #F8F7F2 !important;
+  letter-spacing: 0.1em;
+  font-size: 11px;
+}
+html[data-theme="junsan"] .anish-tab.is-active {
+  background: #FAF9F5 !important;
+  color: #1B1511;
+  border-color: #261F1A;
+  border-bottom: 2px solid #DC9662;
+}
+html[data-theme="junsan"] .anish-topnav .assistant-trigger {
+  background: #261F1A;
+  color: #F8F7F2;
+  border-color: #261F1A;
+  border-radius: 2px;
+}
+html[data-theme="junsan"] .anish-topnav .assistant-trigger:hover {
+  background: #3B312A;
+}
+
+/* Archival Dossier Sheet & Folder Pull-In Animation */
+@keyframes junsanSheetPullIn {
+  0% {
+    opacity: 0;
+    transform: translateY(18px) rotate(0.45deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) rotate(0);
+  }
+}
+html[data-theme="junsan"] .anish-sheet {
+  background: #FAF9F5;
+  border-color: rgba(38, 31, 26, 0.22);
+  border-radius: 2px;
+  box-shadow: 0 22px 48px -24px rgba(26, 19, 14, 0.34), inset 0 1px 0 rgba(255, 248, 238, 0.65);
+  animation: junsanSheetPullIn 0.42s cubic-bezier(0.16, 1, 0.3, 1);
+}
+html[data-theme="junsan"] .anish-sheet-bar {
+  background: #FFFFFF;
+  border-bottom: 1px solid rgba(38, 31, 26, 0.2);
+}
+html[data-theme="junsan"] .anish-hl-mark {
+  background: #DC9662;
+  color: #1B1511;
+  border-radius: 1px;
+  padding: 2px 8px;
+}
+
+/* Grayboard Archive Tray & 6 Junsan Volume Folders */
+html[data-theme="junsan"] .anish-index-stage {
+  background-color: #52453B;
+  background-image:
+    radial-gradient(circle at 20% 20%, rgba(255, 248, 238, 0.08), transparent 55%),
+    radial-gradient(circle at 80% 80%, rgba(20, 14, 10, 0.22), transparent 60%);
+  color: #F8F7F2;
+  padding: 32px 24px 40px;
+  border-radius: 4px;
+  border: 1px solid #261F1A;
+  box-shadow: 0 28px 64px -28px rgba(26, 19, 14, 0.6), inset 0 1px 0 rgba(255, 248, 238, 0.2);
+}
+html[data-theme="junsan"] .anish-mh-title {
+  color: #F8F7F2;
+}
+html[data-theme="junsan"] .anish-mh-sub {
+  color: rgba(248, 247, 242, 0.78);
+}
+html[data-theme="junsan"] .anish-sticker-pill {
+  background: #DC9662;
+  color: #1B1511;
+  border-color: #261F1A;
+  border-radius: 2px;
+}
+html[data-theme="junsan"] .anish-folder-band {
+  border-radius: 4px 4px 0 0;
+  border: 1px solid #261F1A;
+  box-shadow: 0 -2px 14px rgba(10, 7, 5, 0.22);
+}
+html[data-theme="junsan"] .anish-band-tab {
+  border-radius: 4px 4px 0 0;
+  border-color: #261F1A;
+}
+html[data-theme="junsan"] .anish-folder-band:nth-child(1),
+html[data-theme="junsan"] .anish-folder-band:nth-child(1) .anish-band-tab {
+  background: #3A3531 !important;
+  color: #F8F7F2 !important;
+}
+html[data-theme="junsan"] .anish-folder-band:nth-child(1) .anish-band-body strong,
+html[data-theme="junsan"] .anish-folder-band:nth-child(1) .anish-band-body small {
+  color: #F8F7F2 !important;
+}
+html[data-theme="junsan"] .anish-folder-band:nth-child(2),
+html[data-theme="junsan"] .anish-folder-band:nth-child(2) .anish-band-tab {
+  background: #BCC2CE !important;
+}
+html[data-theme="junsan"] .anish-folder-band:nth-child(3),
+html[data-theme="junsan"] .anish-folder-band:nth-child(3) .anish-band-tab {
+  background: #DCDBDA !important;
+}
+html[data-theme="junsan"] .anish-folder-band:nth-child(4),
+html[data-theme="junsan"] .anish-folder-band:nth-child(4) .anish-band-tab {
+  background: #F4EDE7 !important;
+}
+html[data-theme="junsan"] .anish-folder-band:nth-child(5),
+html[data-theme="junsan"] .anish-folder-band:nth-child(5) .anish-band-tab {
+  background: #DC9662 !important;
+}
+html[data-theme="junsan"] .anish-folder-band:nth-child(6),
+html[data-theme="junsan"] .anish-folder-band:nth-child(6) .anish-band-tab {
+  background: #C2BAB4 !important;
+}
+
+/* Archival Dossier Cards, Buttons, Tags & Inputs */
+html[data-theme="junsan"] .panel,
+html[data-theme="junsan"] .card,
+html[data-theme="junsan"] .solver-strip,
+html[data-theme="junsan"] .direct-scan-grid,
+html[data-theme="junsan"] .honest-alert {
+  background: #FFFFFF;
+  border: 1px solid rgba(38, 31, 26, 0.2);
+  border-top: 3px solid #261F1A;
+  border-radius: 2px;
+  box-shadow: 0 14px 32px -24px rgba(26, 19, 14, 0.3);
+}
+html[data-theme="junsan"] .btn {
+  border-radius: 2px;
+  border: 1px solid #261F1A;
+  background: #FAF9F5;
+  color: #261F1A;
+}
+html[data-theme="junsan"] .btn:hover {
+  background: #F2EFE8;
+}
+html[data-theme="junsan"] .btn.bright,
+html[data-theme="junsan"] .btn.accent {
+  background: #261F1A;
+  color: #F8F7F2;
+  border-color: #261F1A;
+}
+html[data-theme="junsan"] .btn.bright:hover,
+html[data-theme="junsan"] .btn.accent:hover {
+  background: #3B312A;
+}
+html[data-theme="junsan"] .tag.ok {
+  background: #DC9662;
+  color: #1B1511;
+  border: 1px solid #261F1A;
+  border-radius: 2px;
+}
+html[data-theme="junsan"] .anish-footer {
+  border-top: 1px dashed rgba(38, 31, 26, 0.35);
+  color: #6A6056;
+}
+
+/* Login Page under Junsan Theme */
+html[data-theme="junsan"] .login-editorial {
+  background-color: #52453B;
+  background-image:
+    radial-gradient(circle at 20% 15%, rgba(255, 248, 238, 0.08), transparent 55%),
+    radial-gradient(circle at 85% 85%, rgba(20, 14, 10, 0.25), transparent 60%);
+  color: #F8F7F2;
+  border-right-color: #261F1A;
+}
+html[data-theme="junsan"] .login-ed-hero h1,
+html[data-theme="junsan"] .login-ed-hero h1 span {
+  color: #F8F7F2;
+}
+html[data-theme="junsan"] .login-ed-hero .login-kicker {
+  color: #DC9662;
+}
+html[data-theme="junsan"] .login-form-pane {
+  background: #FAF9F5;
+}
+html[data-theme="junsan"] .login-card {
+  border-radius: 2px;
+  border: 1px solid #261F1A;
+  border-top: 4px solid #DC9662;
+  box-shadow: 0 22px 48px -24px rgba(26, 19, 14, 0.35);
+}
+
 
 
 

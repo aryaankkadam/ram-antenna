@@ -6,6 +6,7 @@ import "@fontsource-variable/space-grotesk";
 import "./globals.css";
 import StaticApiShim from "@/components/StaticApiShim";
 import PwaInstall from "@/components/PwaInstall";
+import { ThemeSync } from "@/components/ThemeToggle";
 
 export const metadata: Metadata = {
   title: "SHRI RAM APS — RF Design Studio",
@@ -36,6 +37,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body>
         <StaticApiShim />
         <PwaInstall />
+        <ThemeSync />
         {children}
       </body>
     </html>

@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { kitUrl, type Tab } from "@/lib/studio";
 import { usePwaInstall } from "./PwaInstall";
+import { ThemeSwitcher } from "./ThemeToggle";
 import { DropMenu, Modal } from "./ui";
 
 export const FOLDER_TABS: { id: Tab; num: string; icon: LucideIcon; label: string; color: string }[] = [
@@ -164,6 +165,7 @@ export function WorkspaceBar({
               <Smartphone size={14} />
               <span>Install App</span>
             </button>
+            <ThemeSwitcher compact />
             <div className="utilities-divider" />
             <button
               className="icon-btn open-help"

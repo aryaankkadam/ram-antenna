@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { ArrowRight, ArrowUpRight, ExternalLink, Lock, Mail, ShieldCheck, User } from "lucide-react";
 import { signInWithGoogle } from "@/lib/firebase";
+import { ThemeSwitcher } from "./ThemeToggle";
 
 export interface AuthSession {
   name: string;
@@ -170,7 +171,10 @@ export function LoginPage({ onSuccess }: Props) {
               <span className="login-brand-tag">AP-S · ELECTROMAGNETIC LAB</span>
             </div>
           </div>
-          <span className="login-index mono">PROJECTS / 2026</span>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <ThemeSwitcher compact />
+            <span className="login-index mono">PROJECTS / 2026</span>
+          </div>
         </div>
 
         <div className="login-orbital" aria-hidden="true">
