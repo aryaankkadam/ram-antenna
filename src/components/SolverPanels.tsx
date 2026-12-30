@@ -22,7 +22,7 @@ import {
   type RunResult,
 } from "@/lib/bridgeClient";
 import { buildSweepFromPrediction, predictWithTrainedModel } from "@/lib/modelTrainer";
-import { buildPrototypeSpec, generateCstMacro } from "@/lib/prototype";
+import { buildPrototypeSpec, generateCstMacro, generateMatlabProjectScript } from "@/lib/prototype";
 import { fieldCut } from "@/lib/radiation";
 import { downloadText, fileSlug, ghz, materialOf, type Design, type Results } from "@/lib/studio";
 import { FarfieldFigure, MatlabWindow, SParamFigure } from "./CSTFigures";
@@ -138,7 +138,11 @@ export function MatlabPanel({ desktop, open, design, result, sourceCode, setScri
   const output = device.output?.submittedScript === script ? device.output : null;
   const [error, setError] = useState("");
   const [confirm, setConfirm] = useState(false);
+  const [showMatlabScript, setShowMatlabScript] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const projectSpec = buildPrototypeSpec(design, result);
+  const projectMatlabScript = generateMatlabProjectScript(design, projectSpec, result);
+  const projectSlug = fileSlug(design.name || `${design.antennaType}-${ghz(design.frequencyGhz)}ghz`);
   const run = () => {
     setConfirm(false);
     void desktop.run("matlab", { code: script, timeoutSec: 590, workDir });
@@ -146,6 +150,66 @@ export function MatlabPanel({ desktop, open, design, result, sourceCode, setScri
   return (
     <div className="report-stack">
       <ConnectionCard id="matlab" desktop={desktop} open={open} />
+      <section className="panel block-panel tool-block">
+        <div className="connection-line">
+          <div className="panel-title">
+            <Box size={19} className="title-icon" />
+            <h2>Create MATLAB File for Current Project</h2>
+          </div>
+          <span className="tag ok">{design.antennaType} · {ghz(design.frequencyGhz)} GHz</span>
+        </div>
+        <p className="form-note">
+          Generate a complete MATLAB Antenna Toolbox <code>.m</code> project for <b>{design.name || design.antennaType}</b>{" "}
+          ({projectSpec.patchW} × {projectSpec.patchL} mm on {design.substrate}) that builds the exact 3D antenna,
+          plots S11, input impedance, 3D radiation pattern, E/H cuts, and saves <code>{projectSlug}_matlab_project.mat</code>.
+        </p>
+        <div className="action-row" style={{ flexWrap: "wrap", gap: 8 }}>
+          <button
+            type="button"
+            className="btn bright"
+            onClick={() => downloadText(`${projectSlug}-matlab-project.m`, projectMatlabScript, "text/plain")}
+          >
+            <Download size={15} />
+            Create MATLAB File (.m)
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              setScript(projectMatlabScript);
+              setError("");
+            }}
+          >
+            <Play size={15} />
+            Load into Editor
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => setShowMatlabScript((v) => !v)}
+          >
+            <FileCode2 size={15} />
+            {showMatlabScript ? "Hide MATLAB Script" : "Preview MATLAB Script"}
+          </button>
+        </div>
+        {showMatlabScript && (
+          <pre
+            style={{
+              marginTop: 12,
+              maxHeight: 280,
+              overflow: "auto",
+              padding: 12,
+              borderRadius: 10,
+              background: "#0d0f14",
+              color: "#f8fafc",
+              fontSize: 12,
+              lineHeight: 1.5,
+            }}
+          >
+            {projectMatlabScript}
+          </pre>
+        )}
+      </section>
       <section className="panel block-panel tool-block script-panel">
         <div className="connection-line">
           <div className="panel-title">

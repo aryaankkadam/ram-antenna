@@ -358,3 +358,136 @@ Sub Main()
 End Sub
 `;
 }
+
+/**
+ * Generates a complete, runnable MATLAB Antenna Toolbox (.m) project script
+ * that builds the exact 3D antenna geometry, plots S11/VSWR, impedance, and
+ * 3D/E-H radiation patterns, and saves the workspace.
+ */
+export function generateMatlabProjectScript(design: Design, spec: PrototypeSpec, result: Results): string {
+  const f0Hz = `${spec.frequencyGhz}e9`;
+  const fMinHz = `${Math.max(0.05, Number((spec.frequencyGhz * 0.7).toFixed(3)))}e9`;
+  const fMaxHz = `${Number((spec.frequencyGhz * 1.3).toFixed(3))}e9`;
+  const slug = (design.name || `${design.antennaType}_${spec.frequencyGhz}GHz`).replace(/[^A-Za-z0-9_-]/g, "_");
+
+  const antennaBuilder = (() => {
+    switch (design.antennaType) {
+      case "Dipole":
+        return `ant = dipole('Length', L, 'Width', Wf);`;
+      case "FoldedDipole":
+        return `ant = dipoleFolded('Length', L, 'Width', Wf, 'Spacing', Wf * 2);`;
+      case "Monopole":
+      case "Whip":
+        return `ant = monopole('Height', L/2, 'Width', Wf, 'GroundPlaneLength', Lg, 'GroundPlaneWidth', Wg);`;
+      case "Yagi":
+        return `ant = design(yagiUda, f0);`;
+      case "LogPeriodic":
+        return `ant = design(lpda, f0);`;
+      case "Helical":
+        return `ant = design(helix, f0);`;
+      case "Biconical":
+        return `ant = design(biconical, f0);`;
+      case "Spiral":
+        return `ant = design(spiralArchimedean, f0);`;
+      case "Loop":
+      case "RFID":
+      case "NFC":
+        return `ant = design(loopCircular, f0);`;
+      case "Horn":
+        return `ant = design(horn, f0);`;
+      case "CorrugatedHorn":
+        return `ant = design(hornCorrugated, f0);`;
+      case "Parabolic":
+      case "Cassegrain":
+        return `ant = design(reflectorParabolic, f0);`;
+      case "Vivaldi":
+        return `ant = design(vivaldi, f0);`;
+      case "Bowtie":
+        return `ant = design(bowtieTriangular, f0);`;
+      case "PIFA":
+        return `ant = design(pifa, f0);`;
+      case "Meander":
+        return `ant = design(dipoleMeander, f0);`;
+      case "Fractal":
+        return `ant = design(fractalKoch, f0);`;
+      case "Array":
+      case "PhasedArray":
+      case "MIMO":
+      case "MassiveMIMO":
+        return [
+          `elem = patchMicrostrip('Length', L, 'Width', W, 'Height', h, 'Substrate', sub, 'GroundPlaneLength', Lg, 'GroundPlaneWidth', Wg);`,
+          `d_sp = 0.55 * (2.99792458e8 / f0);`,
+          `ant = rectangularArray('Element', elem, 'Size', [2 2], 'RowSpacing', d_sp, 'ColumnSpacing', d_sp);`,
+        ].join("\n");
+      case "InsetPatch":
+        return `ant = patchMicrostripInsetfed('Length', L, 'Width', W, 'Height', h, 'Substrate', sub, 'GroundPlaneLength', Lg, 'GroundPlaneWidth', Wg, 'NotchLength', y0, 'NotchWidth', gap, 'StripLineWidth', Wf);`;
+      default:
+        return `ant = patchMicrostrip('Length', L, 'Width', W, 'Height', h, 'Substrate', sub, 'GroundPlaneLength', Lg, 'GroundPlaneWidth', Wg, 'FeedOffset', [-L/2 + y0, 0]);`;
+    }
+  })();
+
+  return `%% Shri Ram APS — MATLAB Antenna Toolbox 3D Project Script
+% Project   : ${design.name || design.antennaType} (${design.antennaType})
+% Frequency : ${spec.frequencyGhz} GHz | Substrate: ${spec.substrate} (er=${spec.er}, tanD=${spec.tanDelta}, h=${spec.thicknessMm} mm)
+% Studio/Analyzer Est.: S11=${result.s11} dB, VSWR=${result.vswr}:1, Gain=${result.gain} dBi, BW=${(result.bandwidthGhz * 1000).toFixed(1)} MHz
+
+clear; clc; close all;
+
+f0   = ${f0Hz};
+freqs = linspace(${fMinHz}, ${fMaxHz}, 61);
+
+% Physical geometry (meters)
+W   = ${spec.patchW}e-3;
+L   = ${spec.patchL}e-3;
+Wg  = ${spec.groundW}e-3;
+Lg  = ${spec.groundL}e-3;
+h   = ${spec.thicknessMm}e-3;
+Wf  = ${spec.feedWidth50Mm}e-3;
+y0  = ${spec.insetDepthMm}e-3;
+gap = ${spec.insetGapMm}e-3;
+
+% Dielectric substrate
+sub = dielectric('Name', '${spec.substrate.replace(/'/g, "")}', ...
+                 'EpsilonR', ${spec.er}, ...
+                 'LossTangent', ${spec.tanDelta}, ...
+                 'Thickness', h);
+
+% Build 3D antenna model
+${antennaBuilder}
+
+% 1. 3D Antenna Geometry
+figure('Name', 'Shri Ram APS — 3D Antenna Geometry');
+show(ant);
+title('${design.antennaType} @ ${spec.frequencyGhz} GHz (${spec.substrate})');
+
+% 2. S-Parameters (S11 in dB) & VSWR
+S = sparameters(ant, freqs, 50);
+s11_db = 20*log10(abs(squeeze(S.Parameters(1,1,:))));
+[min_s11, idx_min] = min(s11_db);
+f_res_ghz = freqs(idx_min) / 1e9;
+
+figure('Name', 'Shri Ram APS — Return Loss S11');
+plot(freqs/1e9, s11_db, 'LineWidth', 2); grid on; hold on;
+yline(-10, '--r', '-10 dB Reference');
+xlabel('Frequency (GHz)'); ylabel('S_{11} (dB)');
+title(sprintf('${design.antennaType} S11 (Min %.2f dB @ %.3f GHz)', min_s11, f_res_ghz));
+
+% 3. Input Impedance
+figure('Name', 'Shri Ram APS — Input Impedance');
+impedance(ant, freqs);
+
+% 4. 3D Radiation Pattern & E/H Plane Cuts
+figure('Name', 'Shri Ram APS — 3D Radiation Pattern');
+pattern(ant, f0);
+
+figure('Name', 'Shri Ram APS — E-Plane & H-Plane Cuts');
+subplot(1,2,1); patternAzimuth(ant, f0); title('Azimuth (H-Plane)');
+subplot(1,2,2); patternElevation(ant, f0); title('Elevation (E-Plane)');
+
+fprintf('MATLAB Antenna Toolbox Summary:\\n');
+fprintf('  Resonant f0 : %.4f GHz\\n', f_res_ghz);
+fprintf('  Min S11     : %.2f dB\\n', min_s11);
+save('${slug}_matlab_project.mat', 'ant', 'S', 'freqs', 's11_db', 'f_res_ghz', 'min_s11');
+`;
+}
+

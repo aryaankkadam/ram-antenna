@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import {
   BrainCircuit,
   CodeXml,
@@ -13,7 +14,8 @@ import {
 import { kitUrl, type Design, type Results, type Tab } from "@/lib/studio";
 import type { Tool } from "@/app/page";
 import type { LinkTarget } from "@/lib/bridgeClient";
-import { PageHeading } from "./ui";
+import type { ActiveAnalysisSnapshot } from "./Analyzer";
+import { PageHeading, Segment } from "./ui";
 import { LinkContent, SolverMark } from "./SolverLink";
 import type { Desktop } from "./useDesktop";
 import { CSTPanel, MatlabPanel, type CSTSource } from "./SolverPanels";
@@ -23,6 +25,7 @@ interface Props {
   onTool: (t: Tool) => void;
   onExtras: (t: Tab) => void;
   design: Design;
+  analyzerSnap?: ActiveAnalysisSnapshot | null;
   seedScript?: string;
   onScript: (s: string) => void;
   designResult: Results;
@@ -45,6 +48,7 @@ export function Integrations({
   onTool,
   onExtras,
   design,
+  analyzerSnap,
   seedScript,
   onScript,
   designResult,
@@ -54,6 +58,10 @@ export function Integrations({
   source,
   setSource,
 }: Props) {
+  const [srcOverride, setSrcOverride] = useState<"analyzer" | "studio" | null>(null);
+  const srcMode = srcOverride ?? (analyzerSnap ? "analyzer" : "studio");
+  const activeDesign = srcMode === "analyzer" && analyzerSnap ? analyzerSnap.design : design;
+  const activeResult = srcMode === "analyzer" && analyzerSnap ? analyzerSnap.result : designResult;
   const loadMatlab = (text: string) => {
     onScript(text);
     onTool("matlab");
@@ -70,6 +78,17 @@ export function Integrations({
         title="Integrations"
         description="Use your local solvers on your PC or configure an AI provider."
       >
+        {analyzerSnap && (
+          <Segment
+            label="Project source"
+            value={srcMode}
+            onChange={(m) => setSrcOverride(m)}
+            items={[
+              ["analyzer", `Analyzer (${analyzerSnap.fileName.slice(0, 14)})`],
+              ["studio", "Studio Design"],
+            ]}
+          />
+        )}
         <button className="btn" onClick={clear}>
           <Eraser />
           Clear caches
@@ -174,8 +193,8 @@ export function Integrations({
               open={open}
               sourceCode={seedScript}
               setScript={onScript}
-              design={design}
-              result={designResult}
+              design={activeDesign}
+              result={activeResult}
               workDir={undefined}
             />
           </div>
@@ -185,8 +204,8 @@ export function Integrations({
               open={open}
               source={source}
               setSource={setSource}
-              design={design}
-              result={designResult}
+              design={activeDesign}
+              result={activeResult}
               plot={loadMatlab}
             />
           </div>

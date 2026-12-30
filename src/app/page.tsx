@@ -842,6 +842,7 @@ export default function Home() {
               onTool={openIntegration}
               onExtras={go}
               design={current}
+              analyzerSnap={activeAnalysis}
             />
           </div>
         )}
