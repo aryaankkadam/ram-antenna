@@ -294,7 +294,47 @@ Sub Main()
     .Create
   End With
 
-  ' Farfield & E/H monitors at resonant frequency
+  ' Inset feed clearance notch
+  With Brick
+    .Reset
+    .Name "inset_cut"
+    .Component "antenna"
+    .Material "Vacuum"
+    .Xrange "-Wf/2-gap", "Wf/2+gap"
+    .Yrange "-L/2", "-L/2+y0"
+    .Zrange "h", "h+cu"
+    .Create
+  End With
+  Solid.Subtract "antenna:patch", "antenna:inset_cut"
+  Solid.Add "antenna:patch", "antenna:feedline"
+
+  ' Open (add space) radiation boundaries
+  With Boundary
+    .Xmin "expanded open"
+    .Xmax "expanded open"
+    .Ymin "expanded open"
+    .Ymax "expanded open"
+    .Zmin "expanded open"
+    .Zmax "expanded open"
+  End With
+
+  ' 50-Ohm Discrete Port at microstrip feed edge
+  With DiscretePort
+    .Reset
+    .PortNumber "1"
+    .Type "SParameter"
+    .Impedance "50.0"
+    .Voltage "1.0"
+    .Current "1.0"
+    .SetP1 "False", "0", "-Lg/2", "0"
+    .SetP2 "False", "0", "-Lg/2", "h+cu"
+    .InvertDirection "False"
+    .LocalCoordinates "False"
+    .Monitor "True"
+    .Create
+  End With
+
+  ' Farfield & E-field monitors at resonant frequency
   With Monitor
     .Reset
     .Name "farfield (f=${spec.frequencyGhz})"
@@ -303,8 +343,18 @@ Sub Main()
     .MonitorValue "${spec.frequencyGhz}"
     .Create
   End With
+  With Monitor
+    .Reset
+    .Name "e-field (f=${spec.frequencyGhz})"
+    .Domain "Frequency"
+    .FieldType "Efield"
+    .MonitorValue "${spec.frequencyGhz}"
+    .Create
+  End With
 
   Plot.ZoomToStructure
+  ' Save project as .cst file in current CST workspace
+  SaveAs "${(design.name || "shri_ram_aps_antenna").replace(/[^A-Za-z0-9_-]/g, "_")}.cst", "False"
 End Sub
 `;
 }

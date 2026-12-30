@@ -22,9 +22,11 @@ import {
   ArrowUpRight,
   LogOut,
   FileText,
+  Smartphone,
   type LucideIcon,
 } from "lucide-react";
 import { kitUrl, type Tab } from "@/lib/studio";
+import { usePwaInstall } from "./PwaInstall";
 import { DropMenu, Modal } from "./ui";
 
 export const FOLDER_TABS: { id: Tab; num: string; icon: LucideIcon; label: string; color: string }[] = [
@@ -71,7 +73,9 @@ export function WorkspaceBar({
 }) {
   const [help, setHelp] = useState(false);
   const [settings, setSettings] = useState(false);
+  const [installHelp, setInstallHelp] = useState(false);
   const [menu, setMenu] = useState(false);
+  const { install } = usePwaInstall();
   const name = useSyncExternalStore(watchProfile, readProfile, () => "");
   const [editName, setEditName] = useState("");
   useEffect(() => {
@@ -146,6 +150,19 @@ export function WorkspaceBar({
             >
               <Sparkles size={17.5} />
               <span>AI Assistant</span>
+            </button>
+            <button
+              type="button"
+              className="btn small-btn"
+              title="Install Shri Ram APS as an App"
+              onClick={async () => {
+                const outcome = await install();
+                if (outcome === "manual") setInstallHelp(true);
+              }}
+              style={{ padding: "5px 10px", fontSize: 12 }}
+            >
+              <Smartphone size={14} />
+              <span>Install App</span>
             </button>
             <div className="utilities-divider" />
             <button
@@ -343,6 +360,23 @@ export function WorkspaceBar({
               <button className="btn accent">Save changes</button>
             </div>
           </form>
+        </Modal>
+      )}
+      {installHelp && (
+        <Modal title="Install Shri Ram APS App" close={() => setInstallHelp(false)}>
+          <div className="help-body">
+            <p>
+              <b>Android / Chrome / Edge (Desktop &amp; Mobile):</b> Open the browser menu (⋮) and tap{" "}
+              <b>Install app</b> or <b>Add to Home screen</b> (or click the install icon in the address bar).
+            </p>
+            <p>
+              <b>iPhone / iPad (Safari):</b> Tap the <b>Share</b> button and choose <b>Add to Home Screen</b>.
+            </p>
+            <p className="muted">
+              Once installed, Shri Ram APS launches in standalone app mode with offline caching and full S-parameter,
+              CST, MATLAB, and Research Paper tools.
+            </p>
+          </div>
         </Modal>
       )}
     </>

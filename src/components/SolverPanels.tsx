@@ -22,9 +22,9 @@ import {
   type RunResult,
 } from "@/lib/bridgeClient";
 import { buildSweepFromPrediction, predictWithTrainedModel } from "@/lib/modelTrainer";
-import { buildPrototypeSpec } from "@/lib/prototype";
+import { buildPrototypeSpec, generateCstMacro } from "@/lib/prototype";
 import { fieldCut } from "@/lib/radiation";
-import { downloadText, ghz, materialOf, type Design, type Results } from "@/lib/studio";
+import { downloadText, fileSlug, ghz, materialOf, type Design, type Results } from "@/lib/studio";
 import { FarfieldFigure, MatlabWindow, SParamFigure } from "./CSTFigures";
 import { ConnectionCard, SolverMark } from "./SolverLink";
 import { DropMenu, Modal, SelectField } from "./ui";
@@ -366,9 +366,72 @@ export function CSTPanel({ desktop, open, design, result, source, setSource, plo
   }
   const useStudio = () => setParams(studioPatch(design, result));
   const runDisabled = !device.connection || isBusy(device);
+  const [showCstScript, setShowCstScript] = useState(false);
+  const projectSpec = buildPrototypeSpec(design, result);
+  const projectCstScript = generateCstMacro(design, projectSpec);
+  const projectSlug = fileSlug(design.name || `${design.antennaType}-${ghz(design.frequencyGhz)}ghz`);
   return (
     <div className="report-stack">
       <ConnectionCard desktop={desktop} id="cst" open={open} />
+      <section className="panel block-panel tool-block">
+        <div className="connection-line">
+          <div className="panel-title">
+            <Box size={19} className="title-icon" />
+            <h2>Create CST File for Current Project</h2>
+          </div>
+          <span className="tag ok">{design.antennaType} · {ghz(design.frequencyGhz)} GHz</span>
+        </div>
+        <p className="form-note">
+          Generate a complete CST Microwave Studio project file for <b>{design.name || design.antennaType}</b>{" "}
+          ({projectSpec.patchW} × {projectSpec.patchL} mm on {design.substrate}, 50 Ω port, open boundaries, farfield
+          monitors &amp; <code>SaveAs &quot;{projectSlug}.cst&quot;</code>). Open in CST via{" "}
+          <b>Macros → Run Macro</b> (or <b>File → Import → VBA Macro</b>) to build and save the <code>.cst</code>{" "}
+          model immediately.
+        </p>
+        <div className="action-row" style={{ flexWrap: "wrap", gap: 8 }}>
+          <button
+            type="button"
+            className="btn bright"
+            onClick={() => downloadText(`${projectSlug}-cst-project.bas`, projectCstScript, "text/plain")}
+          >
+            <Download size={15} />
+            Create CST File (.bas)
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => downloadText(`${projectSlug}.mcs`, projectCstScript, "text/plain")}
+          >
+            <Download size={15} />
+            CST Macro (.mcs)
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => setShowCstScript((v) => !v)}
+          >
+            <FileCode2 size={15} />
+            {showCstScript ? "Hide CST Script" : "Preview CST Script"}
+          </button>
+        </div>
+        {showCstScript && (
+          <pre
+            style={{
+              marginTop: 12,
+              maxHeight: 280,
+              overflow: "auto",
+              padding: 12,
+              borderRadius: 10,
+              background: "#0d0f14",
+              color: "#f8fafc",
+              fontSize: 12,
+              lineHeight: 1.5,
+            }}
+          >
+            {projectCstScript}
+          </pre>
+        )}
+      </section>
       <section className="panel block-panel tool-block">
         <div className="panel-title">
           <FileCode2 size={19} className="title-icon" />
