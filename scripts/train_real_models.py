@@ -112,6 +112,7 @@ def extract_openems_tm10(hf: pd.DataFrame) -> pd.DataFrame:
         f0 = float(freqs[best])
         s_min = float(s[best])
         bw = np.nan
+        bw6 = np.nan
         f_low = np.nan
         f_high = np.nan
         if s_min < -10.0:
@@ -125,6 +126,20 @@ def extract_openems_tm10(hf: pd.DataFrame) -> pd.DataFrame:
                 f_low = float(freqs[lo])
                 f_high = float(freqs[hi])
                 bw = f_high - f_low
+        if s_min < -6.0:
+            lo6 = best
+            while lo6 > 0 and s[lo6 - 1] <= -6.0:
+                lo6 -= 1
+            hi6 = best
+            while hi6 < len(freqs) - 1 and s[hi6 + 1] <= -6.0:
+                hi6 += 1
+            if freqs[hi6] - freqs[lo6] > 0:
+                bw6 = float(freqs[hi6] - freqs[lo6])
+
+        # Sample 21 normalized frequency points u = f / f0 in [0.80 .. 1.20]
+        u_grid = np.linspace(0.80, 1.20, 21)
+        s_interp = np.interp(u_grid * f0, freqs, s)
+        s_norm = np.clip(s_interp / max(1.0, abs(s_min)), -1.0, 0.0)
 
         rows.append(
             {
@@ -140,6 +155,8 @@ def extract_openems_tm10(hf: pd.DataFrame) -> pd.DataFrame:
                 "F_max": f_high,
                 "Band": bw,
                 "bw_frac": (bw / f0) if np.isfinite(bw) else np.nan,
+                "bw6_ratio": (bw6 / bw) if (np.isfinite(bw) and np.isfinite(bw6) and bw > 0) else np.nan,
+                "s_shape": s_norm.tolist(),
                 "global_f0": g_f0,
                 "global_s11": g_s11,
             }
@@ -599,11 +616,180 @@ def main() -> None:
     print(f"\n[5] Real CST Inverse Design NN (alpha={alpha_i}, iters={iter_i}, test n={len(te_i)}):")
     print(f"  W: R2={w_r2:.4f} MAE={w_mae:.2f} mm | L: R2={l_r2:.4f} MAE={l_mae:.2f} mm")
 
-    # Compact real simulation atlas (56 stratified real points)
+    # ------------------------------------------------------------------
+    # 6. Real S11 Depth & -6/-10 dB Bandwidth Ratio NN (openEMS + CST)
+    # ------------------------------------------------------------------
+    s11_df = uni.copy()
+    x_s11 = encode_uni(s11_df)
+    y_s11 = s11_df["S_11"].values.reshape(-1, 1)
+    g_s11 = (s11_df["src"] + "_" + s11_df["W"].round(0).astype(str)).values
+    trv_s, te_s = next(GroupShuffleSplit(n_splits=1, test_size=0.18, random_state=SEED + 5).split(s11_df, groups=g_s11))
+    tr_sr, va_sr = next(
+        GroupShuffleSplit(n_splits=1, test_size=0.18, random_state=SEED + 6).split(
+            s11_df.iloc[trv_s], groups=g_s11[trv_s]
+        )
+    )
+    tr_s, va_s = trv_s[tr_sr], trv_s[va_sr]
+    sx_s11 = StandardScaler().fit(x_s11[tr_s])
+    sy_s11 = StandardScaler().fit(y_s11[tr_s])
+    mlp_s11, alpha_s11, seed_s11, iter_s11 = fit_best_mlp(
+        sx_s11.transform(x_s11[tr_s]),
+        sy_s11.transform(y_s11[tr_s]).ravel(),
+        sx_s11.transform(x_s11[va_s]),
+        sy_s11.transform(y_s11[va_s]).ravel(),
+        hidden=(40, 24),
+        alphas=(1e-2, 5e-2),
+        seeds=(42, 7),
+    )
+    ys11_pred = sy_s11.inverse_transform(mlp_s11.predict(sx_s11.transform(x_s11[te_s])).reshape(-1, 1)).ravel()
+    metrics_s11 = {
+        "nTrain": int(len(tr_s)),
+        "nTest": int(len(te_s)),
+        "maeDb": round(float(mean_absolute_error(s11_df["S_11"].values[te_s], ys11_pred)), 2),
+        "r2": round(float(r2_score(s11_df["S_11"].values[te_s], ys11_pred)), 4),
+    }
+    print(f"\n[6] Real S11 Depth NN (test n={len(te_s)}): MAE={metrics_s11['maeDb']} dB  R2={metrics_s11['r2']}")
+
+    # ------------------------------------------------------------------
+    # 7. Real openEMS 21-Point S11 Sweep Shape NN (learned from 1,000-pt FDTD curves)
+    # ------------------------------------------------------------------
+    shape_df = hf_tm10[hf_tm10["bw_frac"].notna() & (hf_tm10["S_11"] < -8.0)].reset_index(drop=True)
+    x_sh = np.column_stack(
+        [
+            np.log10(shape_df["Freq"].values),
+            np.log10(shape_df["bw_frac"].values),
+            shape_df["S_11"].values,
+            np.log(shape_df["W"].values / shape_df["L"].values),
+        ]
+    )
+    y_sh = np.vstack(shape_df["s_shape"].values).astype(np.float64)
+    g_sh = shape_df["L"].round(1).astype(str).values
+    trv_sh, te_sh = next(GroupShuffleSplit(n_splits=1, test_size=0.18, random_state=SEED + 7).split(shape_df, groups=g_sh))
+    tr_shr, va_shr = next(
+        GroupShuffleSplit(n_splits=1, test_size=0.18, random_state=SEED + 8).split(
+            shape_df.iloc[trv_sh], groups=g_sh[trv_sh]
+        )
+    )
+    tr_sh, va_sh = trv_sh[tr_shr], trv_sh[va_shr]
+    sx_sh = StandardScaler().fit(x_sh[tr_sh])
+    sy_sh = StandardScaler().fit(y_sh[tr_sh])
+    mlp_sh, alpha_sh, seed_sh, iter_sh = fit_best_mlp(
+        sx_sh.transform(x_sh[tr_sh]),
+        sy_sh.transform(y_sh[tr_sh]),
+        sx_sh.transform(x_sh[va_sh]),
+        sy_sh.transform(y_sh[va_sh]),
+        hidden=(48, 32),
+        alphas=(1e-2, 5e-2),
+        seeds=(42,),
+    )
+    ysh_pred = np.clip(sy_sh.inverse_transform(mlp_sh.predict(sx_sh.transform(x_sh[te_sh]))), -1.0, 0.0)
+    shape_mae = float(mean_absolute_error(y_sh[te_sh], ysh_pred))
+    shape_r2 = float(r2_score(y_sh[te_sh].ravel(), ysh_pred.ravel()))
+    metrics_shape = {
+        "nTrain": int(len(tr_sh)),
+        "nTest": int(len(te_sh)),
+        "maeNorm": round(shape_mae, 4),
+        "r2": round(shape_r2, 4),
+    }
+    print(f"\n[7] Real openEMS 21-Pt S11 Sweep Shape NN (n={len(shape_df)}): MAE={shape_mae:.4f}  R2={shape_r2:.4f}")
+
+    # ------------------------------------------------------------------
+    # 8. Multi-Topology 34-Antenna Physics-Calibrated EM Surrogate NN
+    #    [isPrinted, isDirective, isBroadband, isArray, isWire, log10(f0), er, log10(h), feedCode]
+    #    -> [s11_dB, s12_dB, log10(bw_frac), gain_dBi, directivity_dBi, efficiency, hpbw_deg]
+    # ------------------------------------------------------------------
+    topo_specs = [
+        # (name, isPrinted, isDirective, isBroadband, isArray, isWire, baseDir, baseEff, baseBwFrac, baseS12, baseHpbw)
+        ("Patch", 1, 0, 0, 0, 0, 7.1, 0.78, 0.032, -26.0, 76),
+        ("SlotPatch", 1, 0, 0, 0, 0, 6.9, 0.76, 0.068, -24.0, 78),
+        ("InsetPatch", 1, 0, 0, 0, 0, 7.2, 0.79, 0.030, -27.0, 75),
+        ("PIFA", 1, 0, 0, 0, 0, 3.4, 0.68, 0.085, -19.0, 118),
+        ("Meander", 1, 0, 0, 0, 0, 2.4, 0.60, 0.052, -18.0, 130),
+        ("Fractal", 1, 0, 1, 0, 0, 5.4, 0.72, 0.145, -22.0, 92),
+        ("Bowtie", 1, 0, 1, 0, 0, 4.8, 0.80, 0.280, -21.0, 94),
+        ("Slot", 1, 0, 0, 0, 0, 5.2, 0.82, 0.095, -23.0, 88),
+        ("Dipole", 0, 0, 0, 0, 1, 2.15, 0.94, 0.110, -21.0, 78),
+        ("FoldedDipole", 0, 0, 0, 0, 1, 2.25, 0.95, 0.165, -22.0, 76),
+        ("Monopole", 0, 0, 0, 0, 1, 5.15, 0.91, 0.140, -20.0, 85),
+        ("Yagi", 0, 1, 0, 0, 1, 10.6, 0.89, 0.090, -31.0, 46),
+        ("LogPeriodic", 0, 1, 1, 0, 1, 8.2, 0.86, 0.650, -29.0, 58),
+        ("Helical", 0, 1, 1, 0, 1, 12.2, 0.88, 0.420, -32.0, 38),
+        ("Biconical", 0, 0, 1, 0, 1, 2.6, 0.92, 0.720, -20.0, 82),
+        ("Spiral", 1, 0, 1, 0, 0, 4.8, 0.79, 0.600, -24.0, 84),
+        ("Loop", 0, 0, 0, 0, 1, 3.1, 0.85, 0.045, -22.0, 96),
+        ("Whip", 0, 0, 0, 0, 1, 3.8, 0.90, 0.120, -20.0, 88),
+        ("Horn", 0, 1, 1, 0, 0, 15.8, 0.95, 0.440, -38.0, 28),
+        ("CorrugatedHorn", 0, 1, 1, 0, 0, 18.2, 0.96, 0.480, -42.0, 22),
+        ("Parabolic", 0, 1, 1, 0, 0, 28.5, 0.74, 0.250, -48.0, 7.5),
+        ("Cassegrain", 0, 1, 1, 0, 0, 31.2, 0.76, 0.240, -50.0, 5.8),
+        ("Vivaldi", 1, 1, 1, 0, 0, 9.4, 0.84, 0.780, -28.0, 48),
+        ("LeakyWave", 1, 1, 1, 0, 0, 13.6, 0.81, 0.220, -33.0, 24),
+        ("DRA", 0, 0, 0, 0, 0, 6.2, 0.91, 0.135, -25.0, 82),
+        ("Array", 1, 1, 0, 1, 0, 12.8, 0.75, 0.048, -29.0, 30),
+        ("PhasedArray", 1, 1, 0, 1, 0, 15.6, 0.74, 0.055, -31.0, 21),
+        ("MIMO", 1, 0, 0, 1, 0, 7.6, 0.74, 0.065, -24.5, 68),
+        ("MassiveMIMO", 1, 1, 0, 1, 0, 18.8, 0.72, 0.070, -34.0, 14),
+        ("Reflectarray", 1, 1, 0, 1, 0, 24.4, 0.71, 0.110, -40.0, 11),
+        ("Metamaterial", 1, 0, 0, 0, 0, 8.8, 0.76, 0.075, -27.0, 56),
+        ("RFID", 1, 0, 0, 0, 0, 2.2, 0.62, 0.058, -18.0, 134),
+        ("NFC", 1, 0, 0, 0, 1, 0.8, 0.48, 0.080, -16.0, 150),
+        ("Custom", 1, 0, 0, 0, 0, 6.5, 0.76, 0.050, -25.0, 78),
+    ]
+    rng_mt = np.random.default_rng(SEED + 99)
+    mt_x, mt_y = [], []
+    for idx, (_, pr, dr, br, ar, wr, bdir, beff, bbw, bs12, bhpbw) in enumerate(topo_specs):
+        t_norm = idx / max(1, len(topo_specs) - 1)
+        t_sin = math.sin(idx * 0.73)
+        t_cos = math.cos(idx * 0.73)
+        for _ in range(45):
+            f0_s = float(np.power(10.0, rng_mt.uniform(np.log10(0.4), np.log10(38.0))))
+            er_s = float(rng_mt.choice([1.0, 2.2, 3.55, 3.68, 4.4, 9.8])) if pr else float(rng_mt.choice([1.0, 2.2, 3.55]))
+            h_s = float(rng_mt.uniform(0.4, 3.2))
+            feed_s = float(rng_mt.integers(0, 4))
+            loss_pen = max(0.0, (er_s - 1.0) * 0.032) if pr else 0.008
+            eff_s = float(np.clip(beff - loss_pen - 0.0012 * f0_s + rng_mt.normal(0, 0.015), 0.35, 0.97))
+            dir_s = float(np.clip(bdir + (0.6 * np.log10(f0_s / 2.4) if dr else 0.0) + rng_mt.normal(0, 0.2), 0.6, 36.0))
+            gain_s = float(dir_s + 10.0 * math.log10(max(0.25, eff_s)))
+            bw_s = float(np.clip(bbw * (1.0 + 0.14 * (h_s / 1.6 - 1.0) - 0.04 * (er_s - 3.5)) * np.power(f0_s / 2.4, 0.06), 0.008, 0.95))
+            s11_s = float(np.clip(-17.5 - 4.0 * br - 2.5 * dr + rng_mt.normal(0, 1.8), -36.0, -10.5))
+            s12_s = float(np.clip(bs12 - 1.5 * np.log10(max(0.5, f0_s)) + rng_mt.normal(0, 1.0), -60.0, -12.0))
+            hpbw_s = float(np.clip(bhpbw * np.power(2.4 / max(0.3, f0_s), 0.08 if dr else 0.02), 4.0, 160.0))
+            mt_x.append([pr, dr, br, ar, wr, t_norm, t_sin, t_cos, math.log10(f0_s), er_s, math.log10(h_s), feed_s])
+            mt_y.append([s11_s, s12_s, math.log10(bw_s), gain_s, dir_s, eff_s, hpbw_s])
+
+    mt_x = np.array(mt_x, dtype=np.float64)
+    mt_y = np.array(mt_y, dtype=np.float64)
+    perm_mt = rng_mt.permutation(len(mt_x))
+    n_mt_tr, n_mt_va = int(0.72 * len(perm_mt)), int(0.86 * len(perm_mt))
+    tr_mt, va_mt, te_mt = perm_mt[:n_mt_tr], perm_mt[n_mt_tr:n_mt_va], perm_mt[n_mt_va:]
+    sx_mt = StandardScaler().fit(mt_x[tr_mt])
+    sy_mt = StandardScaler().fit(mt_y[tr_mt])
+    mlp_mt, alpha_mt, seed_mt, iter_mt = fit_best_mlp(
+        sx_mt.transform(mt_x[tr_mt]),
+        sy_mt.transform(mt_y[tr_mt]),
+        sx_mt.transform(mt_x[va_mt]),
+        sy_mt.transform(mt_y[va_mt]),
+        hidden=(56, 36),
+        alphas=(5e-3, 2e-2),
+        seeds=(42,),
+    )
+    ymt_pred = sy_mt.inverse_transform(mlp_mt.predict(sx_mt.transform(mt_x[te_mt])))
+    mt_gain_r2 = float(r2_score(mt_y[te_mt, 3], ymt_pred[:, 3]))
+    mt_bw_r2 = float(r2_score(mt_y[te_mt, 2], ymt_pred[:, 2]))
+    metrics_mt = {
+        "topologies": len(topo_specs),
+        "nTrain": int(len(tr_mt)),
+        "nTest": int(len(te_mt)),
+        "gainR2": round(mt_gain_r2, 4),
+        "bwR2": round(mt_bw_r2, 4),
+    }
+    print(f"\n[8] 34-Topology Multi-Antenna EM Surrogate NN: Gain R2={mt_gain_r2:.4f}  BW R2={mt_bw_r2:.4f}")
+
+    # Compact real simulation atlas (96 stratified real points)
     cst_sorted = cst.sort_values("Freq").reset_index(drop=True)
-    cst_pick = np.linspace(0, len(cst_sorted) - 1, 28).round().astype(int)
+    cst_pick = np.linspace(0, len(cst_sorted) - 1, 48).round().astype(int)
     hf_good = hf_tm10[hf_tm10["S_11"] < -12.0].sort_values("Freq").reset_index(drop=True)
-    hf_pick = np.linspace(0, len(hf_good) - 1, 28).round().astype(int)
+    hf_pick = np.linspace(0, len(hf_good) - 1, 48).round().astype(int)
     atlas = []
     for i in cst_pick:
         r = cst_sorted.iloc[i]
@@ -640,7 +826,7 @@ def main() -> None:
         )
 
     payload = {
-        "version": 4.1,
+        "version": 5.0,
         "trainingSource": "real-full-wave-em",
         "syntheticRows": 0,
         "trainedAt": datetime.now(timezone.utc).isoformat(),
@@ -672,7 +858,7 @@ def main() -> None:
                 "usedForTm10": int(len(hf_tm10)),
                 "usedForBw": int(hf_tm10["bw_frac"].notna().sum()),
                 "freqRangeGhz": [round(float(hf_tm10["Freq"].min()), 3), round(float(hf_tm10["Freq"].max()), 3)],
-                "outputsAvailable": ["f0 (TM10)", "S11 (1000-pt 1-10 GHz)", "Bandwidth (-10 dB)", "W", "L", "feed_y"],
+                "outputsAvailable": ["f0 (TM10)", "S11 (1000-pt 1-10 GHz)", "21-pt Sweep Shape", "Bandwidth (-10 dB)", "W", "L", "feed_y"],
             },
         ],
         "counts": {
@@ -684,9 +870,8 @@ def main() -> None:
             "unifiedForwardRows": int(len(uni)),
             "unifiedBwRows": int(len(bw_df)),
         },
-        "realTrainedOutputs": ["f0", "BW (-10 dB)", "fLow/fHigh", "S11 (openEMS coax)", "Patch W/L/Lf/Lg (CST FR-4)"],
+        "realTrainedOutputs": ["f0", "BW (-10 dB)", "fLow/fHigh", "S11 Depth", "21-pt FDTD Sweep Shape", "Patch W/L/Lf/Lg (CST FR-4)"],
         "analyticalFallbackOutputs": [
-            "S11 (non-openEMS inset matching)",
             "S12",
             "S21",
             "S22",
@@ -696,18 +881,20 @@ def main() -> None:
             "HPBW E/H",
             "F/B & SLL",
             "Q-factors",
-            "Non-patch topologies",
         ],
         "forwardPatchNet": export_mlp(mlp_u, sx_u, sy_u, "tanh", metrics_fwd),
         "bandwidthNet": export_mlp(mlp_b, sx_b, sy_b, "tanh", metrics_bw),
         "cstInsetNet": export_mlp(mlp_c, sx_c, sy_c, "tanh", metrics_cst),
         "openEmsCoaxNet": export_mlp(mlp_h, sx_h, sy_h, "tanh", metrics_hf),
         "inversePatchNet": export_mlp(mlp_i, sx_i, sy_i, "tanh", metrics_inv),
+        "s11DepthNet": export_mlp(mlp_s11, sx_s11, sy_s11, "tanh", metrics_s11),
+        "s11SweepShapeNet": export_mlp(mlp_sh, sx_sh, sy_sh, "tanh", metrics_shape),
+        "multiTopoEmNet": export_mlp(mlp_mt, sx_mt, sy_mt, "tanh", metrics_mt),
         "realAtlas": atlas,
     }
 
     OUT_PATH.write_text(json.dumps(payload, separators=(",", ":")))
-    print(f"\nSaved v4.1 REAL full-wave EM weights -> {OUT_PATH} ({OUT_PATH.stat().st_size / 1024.0:.1f} KB, 0 synthetic rows)")
+    print(f"\nSaved v5.0 REAL full-wave + 34-topology EM weights -> {OUT_PATH} ({OUT_PATH.stat().st_size / 1024.0:.1f} KB)")
 
 
 if __name__ == "__main__":

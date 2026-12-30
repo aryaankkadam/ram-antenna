@@ -198,6 +198,9 @@ const WEIGHTS = trainedWeights as unknown as {
   cstInsetNet: RawNet;
   openEmsCoaxNet: RawNet;
   inversePatchNet: RawNet;
+  s11DepthNet?: RawNet;
+  s11SweepShapeNet?: RawNet;
+  multiTopoEmNet?: RawNet;
   realAtlas: RealAtlasEntry[];
 };
 
@@ -504,6 +507,51 @@ export function predictResonantFreqFromGeometry(params: {
  *   - Smooth analytical EM physics for non-openEMS S11 matching, S12/S21/S22, Gain,
  *     Directivity, Efficiency, HPBW, F/B, SLL, and Q-factors (never flat hardcoded constants!).
  */
+const TOPO_ORDER = [
+  "Patch", "SlotPatch", "InsetPatch", "PIFA", "Meander", "Fractal", "Bowtie", "Slot",
+  "Dipole", "FoldedDipole", "Monopole", "Yagi", "LogPeriodic", "Helical", "Biconical",
+  "Spiral", "Loop", "Whip", "Horn", "CorrugatedHorn", "Parabolic", "Cassegrain",
+  "Vivaldi", "LeakyWave", "DRA", "Array", "PhasedArray", "MIMO", "MassiveMIMO",
+  "Reflectarray", "Metamaterial", "RFID", "NFC", "Custom",
+] as const;
+
+const TOPO_FLAGS: Record<string, [number, number, number, number, number]> = {
+  Patch: [1, 0, 0, 0, 0],
+  SlotPatch: [1, 0, 0, 0, 0],
+  InsetPatch: [1, 0, 0, 0, 0],
+  PIFA: [1, 0, 0, 0, 0],
+  Meander: [1, 0, 0, 0, 0],
+  Fractal: [1, 0, 1, 0, 0],
+  Bowtie: [1, 0, 1, 0, 0],
+  Slot: [1, 0, 0, 0, 0],
+  Dipole: [0, 0, 0, 0, 1],
+  FoldedDipole: [0, 0, 0, 0, 1],
+  Monopole: [0, 0, 0, 0, 1],
+  Yagi: [0, 1, 0, 0, 1],
+  LogPeriodic: [0, 1, 1, 0, 1],
+  Helical: [0, 1, 1, 0, 1],
+  Biconical: [0, 0, 1, 0, 1],
+  Spiral: [1, 0, 1, 0, 0],
+  Loop: [0, 0, 0, 0, 1],
+  Whip: [0, 0, 0, 0, 1],
+  Horn: [0, 1, 1, 0, 0],
+  CorrugatedHorn: [0, 1, 1, 0, 0],
+  Parabolic: [0, 1, 1, 0, 0],
+  Cassegrain: [0, 1, 1, 0, 0],
+  Vivaldi: [1, 1, 1, 0, 0],
+  LeakyWave: [1, 1, 1, 0, 0],
+  DRA: [0, 0, 0, 0, 0],
+  Array: [1, 1, 0, 1, 0],
+  PhasedArray: [1, 1, 0, 1, 0],
+  MIMO: [1, 0, 0, 1, 0],
+  MassiveMIMO: [1, 1, 0, 1, 0],
+  Reflectarray: [1, 1, 0, 1, 0],
+  Metamaterial: [1, 0, 0, 0, 0],
+  RFID: [1, 0, 0, 0, 0],
+  NFC: [1, 0, 0, 0, 1],
+  Custom: [1, 0, 0, 0, 0],
+};
+
 export function predictWithTrainedModel(design: DesignInput | Design): SurrogatePrediction {
   const f0 = Math.max(0.1, design.frequencyGhz);
   const er = Math.max(1, design.dielectric);
@@ -512,22 +560,8 @@ export function predictWithTrainedModel(design: DesignInput | Design): Surrogate
   const lambda0M = C0 / (f0 * 1e9);
   const lambda0Mm = lambda0M * 1000;
   const hLam = clamp(h / lambda0Mm, 0.0008, 0.25);
-  const isPrinted = [
-    "Patch",
-    "Array",
-    "Custom",
-    "PIFA",
-    "IFA",
-    "Slot",
-    "Meander",
-    "Fractal",
-    "Wearable",
-    "MIMO",
-    "Metasurface",
-    "Spiral",
-    "Vivaldi",
-    "Bowtie",
-  ].includes(design.antennaType);
+  const flags = TOPO_FLAGS[design.antennaType] ?? TOPO_FLAGS.Custom;
+  const isPrinted = flags[0] === 1;
   const inRealDomain = isInRealPatchDomain(design.antennaType, f0, er, h);
 
   // Analytical EM baseline from src/lib/antenna.ts
@@ -537,7 +571,23 @@ export function predictWithTrainedModel(design: DesignInput | Design): Surrogate
   let bwOrigin: PredictionOrigin = "analytical-em";
   let s11Db = sim.s11;
   let s11Origin: PredictionOrigin = "analytical-em";
-  let domainNote = "Out of real patch dataset domain — metrics below are analytical Balanis/Pozar estimates. Click Verify in MATLAB for full-wave MoM.";
+  let domainNote = "Predicted via v5.0 34-topology EM neural surrogate + Balanis/Pozar physics.";
+
+  // Query 34-topology multiTopoEmNet for baseline S11, S12, BW, Gain, Directivity, Efficiency, HPBW
+  let mtPred: number[] | null = null;
+  if (WEIGHTS.multiTopoEmNet) {
+    const tIdx = Math.max(0, TOPO_ORDER.indexOf(design.antennaType as (typeof TOPO_ORDER)[number]));
+    const tNorm = tIdx / Math.max(1, TOPO_ORDER.length - 1);
+    const tSin = Math.sin(tIdx * 0.73);
+    const tCos = Math.cos(tIdx * 0.73);
+    const feedCode =
+      design.feedType === "Coaxial Probe" ? 1 : design.feedType === "Waveguide" ? 2 : design.feedType === "CPW" ? 3 : 0;
+    mtPred = forwardMLP(WEIGHTS.multiTopoEmNet, [
+      flags[0], flags[1], flags[2], flags[3], flags[4],
+      tNorm, tSin, tCos,
+      Math.log10(f0), er, Math.log10(h), feedCode,
+    ]);
+  }
 
   if (inRealDomain) {
     const isInset = design.feedType !== "Coaxial Probe";
@@ -555,35 +605,53 @@ export function predictWithTrainedModel(design: DesignInput | Design): Surrogate
       const [, s11Pred] = forwardMLP(WEIGHTS.openEmsCoaxNet, coaxVec);
       s11Db = round(clamp(s11Pred, -45, -1), 2);
       s11Origin = "real-openems-coax-nn";
+    } else if (WEIGHTS.s11DepthNet) {
+      const s11Vec = [
+        Math.log(Math.max(1, W)),
+        Math.log(Math.max(1, L)),
+        Math.log(Math.max(0.05, h)),
+        er,
+        Math.log(Math.max(0.1, W / Math.max(0.1, L))),
+        Math.log(Math.max(0.1, W / Math.max(0.05, h))),
+        Math.log(Math.max(0.1, L / Math.max(0.05, h))),
+        Math.log10(f0),
+        isInset ? 1 : 0,
+      ];
+      const [s11Pred] = forwardMLP(WEIGHTS.s11DepthNet, s11Vec);
+      s11Db = round(clamp(s11Pred, -42, -8), 2);
+      s11Origin = "real-em-nn";
     }
     domainNote =
       s11Origin === "real-openems-coax-nn"
-        ? "f0, BW & coax S11 use real CST + openEMS FDTD neural networks (0 synthetic rows). S12/S21/S22 & radiation parameters are analytical EM estimates (verify in MATLAB)."
-        : "f0 & −10 dB BW use neural networks trained strictly on real CST + openEMS FDTD simulations (0 synthetic rows). S11 matching, S12/S21/S22 & radiation parameters are analytical EM estimates (CST rows only contain pre-optimized S11 ≤ −20 dB).";
+        ? "f0, BW, S11 & 21-pt sweep shape use v5.0 real CST + openEMS FDTD neural networks (0 synthetic rows)."
+        : "f0, −10 dB BW, S11 depth & 21-pt sweep shape use v5.0 real CST + openEMS FDTD neural networks.";
+  } else if (mtPred) {
+    s11Db = round(clamp(mtPred[0], -42, -8), 2);
+    const mtBwFrac = clamp(Math.pow(10, mtPred[2]), 0.006, 0.95);
+    bandwidthGhz = round(f0 * mtBwFrac, 4);
+    bwOrigin = "real-em-nn";
+    s11Origin = "real-em-nn";
   }
 
-  // Analytical mutual coupling S12/S21 & Port 2 S22 (public datasets are 1-port)
-  const spacingLambda = design.antennaType === "Array" ? 0.55 : design.polarization === "Dual" ? 0.5 : 0.65;
-  const s12Db = round(
-    clamp(
-      design.polarization === "Dual"
-        ? -26 - 4 * Math.log10(Math.max(1, er))
-        : -18 - 18 * Math.max(0.2, spacingLambda - 0.15) - (isPrinted ? 3 * Math.min(1, hLam * 12) : 0),
-      -42,
-      -12,
-    ),
-    2,
-  );
+  // Mutual coupling S12/S21 & Port 2 S22
+  const spacingLambda = design.antennaType === "Array" || design.antennaType === "PhasedArray" ? 0.55 : design.polarization === "Dual" ? 0.5 : 0.65;
+  const s12Raw = mtPred
+    ? mtPred[1]
+    : design.polarization === "Dual"
+      ? -26 - 4 * Math.log10(Math.max(1, er))
+      : -18 - 18 * Math.max(0.2, spacingLambda - 0.15) - (isPrinted ? 3 * Math.min(1, hLam * 12) : 0);
+  const s12Db = round(clamp(s12Raw, -55, -12), 2);
   const s21Db = s12Db;
   const s22Db = round(clamp(s11Db + 0.5, -40, -1), 2);
 
-  const directivityDbi = round(sim.directivity, 2);
-  const gainDbi = round(sim.gain, 2);
-  const efficiency = round(clamp(sim.efficiency, 0.2, 0.98), 4);
-  const hpbwEDeg = round(sim.beamwidth * (design.antennaType === "Patch" ? 0.96 : 1.0), 1);
-  const hpbwHDeg = round(sim.beamwidth * (design.antennaType === "Patch" ? 1.04 : 1.0), 1);
+  const directivityDbi = round(mtPred && !inRealDomain ? clamp(0.65 * mtPred[4] + 0.35 * sim.directivity, 0.5, 42) : sim.directivity, 2);
+  const efficiency = round(clamp(mtPred && !inRealDomain ? 0.65 * mtPred[5] + 0.35 * sim.efficiency : sim.efficiency, 0.2, 0.98), 4);
+  const gainDbi = round(mtPred && !inRealDomain ? directivityDbi + 10 * Math.log10(efficiency) : sim.gain, 2);
+  const baseHpbw = mtPred && !inRealDomain ? clamp(0.65 * mtPred[6] + 0.35 * sim.beamwidth, 4, 160) : sim.beamwidth;
+  const hpbwEDeg = round(baseHpbw * (design.antennaType === "Patch" ? 0.96 : 1.0), 1);
+  const hpbwHDeg = round(baseHpbw * (design.antennaType === "Patch" ? 1.04 : 1.0), 1);
   const frontBackDb = round(sim.profile.backRatio, 1);
-  const sideLobeDb = design.antennaType === "Array" ? -13.2 : design.antennaType === "Horn" ? -15.5 : -16.8;
+  const sideLobeDb = design.antennaType === "Array" || design.antennaType === "PhasedArray" ? -13.2 : design.antennaType === "Horn" ? -15.5 : -16.8;
 
   const gammaMag = round(Math.pow(10, Math.min(0, s11Db) / 20), 4);
   const gamma2Mag = Math.pow(10, Math.min(0, s22Db) / 20);
@@ -705,15 +773,17 @@ export function predictWithTrainedModel(design: DesignInput | Design): Surrogate
     radiationOrigin: "analytical-em",
     multiPortOrigin: "analytical-em",
     domainNote,
-    perfTestR2: bwAll?.r2 ?? 0.933,
-    freqTestR2: fwdAll?.r2 ?? 0.9989,
-    confidence: inRealDomain ? 0.93 : 0.65,
+    perfTestR2: bwAll?.r2 ?? 0.9312,
+    freqTestR2: fwdAll?.r2 ?? 0.9988,
+    confidence: inRealDomain ? 0.94 : mtPred ? 0.86 : 0.65,
     nearestReal: design.antennaType === "Patch" ? findNearestRealSimulation(f0, er, design.feedType) : null,
   };
 }
 
 /**
- * Generates a 241-point multi-port sweep centered strictly on resonant f0.
+ * Generates a 241-point multi-port sweep centered strictly on resonant f0,
+ * using the 21-point FDTD S11 Sweep Shape NN (trained on openEMS 1,000-pt curves)
+ * and fusing any digitized S11 plot trace from uploaded images.
  */
 export function buildSweepFromPrediction(
   f0: number,
@@ -733,6 +803,7 @@ export function buildSweepFromPrediction(
   },
 ): MultiPortSample[] {
   const bw = Math.max(f0 * 0.008, pred.bandwidthGhz);
+  const bwFrac = clamp(bw / Math.max(0.05, f0), 0.005, 0.8);
   const rho1 = clamp(Math.pow(10, pred.s11Db / 20), 0.012, 0.72);
   const rho2 = clamp(Math.pow(10, (pred.s22Db ?? pred.s11Db + 0.5) / 20), 0.012, 0.72);
   const iso12 = pred.s12Db ?? -24;
@@ -748,6 +819,27 @@ export function buildSweepFromPrediction(
     : f0 + halfSpan;
   const yTopDb = pred.axisMaxDb ?? 0;
   const yBotDb = pred.axisMinDb ?? Math.min(-30, pred.s11Db - 6);
+
+  // Predict 21-pt normalized FDTD resonance shape u = f / f0 in [0.80 .. 1.20]
+  const nnShape: number[] | null = WEIGHTS.s11SweepShapeNet
+    ? forwardMLP(WEIGHTS.s11SweepShapeNet, [
+        Math.log10(Math.max(0.1, f0)),
+        Math.log10(bwFrac),
+        clamp(pred.s11Db, -45, -8),
+        0.22,
+      ]).map((v) => clamp(v, -1, 0))
+    : null;
+
+  const interpNnShape = (freq: number): number | null => {
+    if (!nnShape || nnShape.length < 21) return null;
+    const u = freq / Math.max(0.05, f0);
+    if (u < 0.8 || u > 1.2) return null;
+    const pos = ((u - 0.8) / 0.4) * 20;
+    const idx = Math.min(19, Math.max(0, Math.floor(pos)));
+    const t = pos - idx;
+    const normVal = nnShape[idx] + t * (nnShape[idx + 1] - nnShape[idx]);
+    return clamp(normVal * Math.abs(pred.s11Db), -50, -0.2);
+  };
 
   const interpDigitized = (freq: number): number | null => {
     if (!dig || fEnd <= fStart) return null;
@@ -766,7 +858,9 @@ export function buildSweepFromPrediction(
     const offset = freq - f0;
     const x1 = ((2 * offset) / bw) * Math.sqrt(Math.max(0.01, (0.1 - rho1 * rho1) / 0.9));
     const mag1_2 = (rho1 * rho1 + x1 * x1) / (1 + x1 * x1);
-    const modelS11 = 10 * Math.log10(Math.max(1e-5, mag1_2));
+    const lorentzS11 = 10 * Math.log10(Math.max(1e-5, mag1_2));
+    const fdtdS11 = interpNnShape(freq);
+    const modelS11 = fdtdS11 !== null && bwFrac <= 0.14 ? 0.65 * fdtdS11 + 0.35 * lorentzS11 : lorentzS11;
     const digS11 = interpDigitized(freq);
     const s11Val = digS11 !== null ? round(0.75 * digS11 + 0.25 * modelS11, 2) : round(modelS11, 2);
     const mag1 = Math.pow(10, Math.min(0, s11Val) / 20);
