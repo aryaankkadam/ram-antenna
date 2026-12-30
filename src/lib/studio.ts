@@ -6,6 +6,7 @@ export type Tab =
   | "analyzer"
   | "projects"
   | "integrations"
+  | "paper"
   | "organizer"
   | "models"
   | "anaconda";
@@ -26,16 +27,45 @@ export interface SavedDesign {
   createdAt: string;
 }
 export const ANTENNAS = [
-  { id: "Array", name: "Microstrip Patch Array", description: "Four elements in a 2 × 2 planar array" },
-  { id: "Patch", name: "Microstrip Patch", description: "Single low-profile rectangular patch" },
+  // Planar / PCB / Integrated
+  { id: "Array", name: "Microstrip Patch Array", description: "2×2 or N×M planar corporate-fed array" },
+  { id: "Patch", name: "Microstrip Patch", description: "Low-profile rectangular resonant patch" },
+  { id: "PIFA", name: "Planar Inverted-F (PIFA)", description: "Compact mobile/IoT shorted planar radiator" },
+  { id: "IFA", name: "Inverted-F Antenna (IFA)", description: "PCB trace monopole with shunt stub match" },
+  { id: "Slot", name: "Slot / Aperture Antenna", description: "Half-wave slot cut into ground plane" },
+  { id: "Meander", name: "Meander-Line Antenna", description: "Electrically small folded PCB trace" },
+  { id: "Fractal", name: "Fractal (Sierpinski / Koch)", description: "Self-similar multiband planar geometry" },
+  { id: "DRA", name: "Dielectric Resonator (DRA)", description: "Low-loss high-εr ceramic resonator" },
+  { id: "Wearable", name: "Wearable / Textile Patch", description: "Flexible felt/polyimide body-worn radiator" },
+  { id: "MIMO", name: "MIMO / Diversity Array", description: "Multi-port decoupled wireless array" },
+  { id: "Metasurface", name: "RIS / Metasurface Array", description: "Periodic unit-cell phase-gradient surface" },
+  { id: "Custom", name: "Cross / Dual-Pol Patch", description: "Two orthogonal dual-polarized arms" },
+  // Wire & Omnidirectional
   { id: "Dipole", name: "Half-Wave Dipole", description: "Two balanced quarter-wave arms" },
-  { id: "Monopole", name: "Quarter-Wave Monopole", description: "Vertical radiator with ground plane" },
-  { id: "Yagi", name: "Yagi-Uda", description: "High directivity along the boom" },
-  { id: "Horn", name: "Pyramidal Horn", description: "Wideband directional aperture" },
-  { id: "Loop", name: "Loop Antenna", description: "Circular wire loop" },
-  { id: "Spiral", name: "Archimedean Spiral", description: "Broadband bidirectional radiator" },
-  { id: "Vivaldi", name: "Vivaldi", description: "Tapered-slot planar radiator" },
-  { id: "Custom", name: "Cross Patch", description: "Two orthogonal patch arms" },
+  { id: "FoldedDipole", name: "Folded Dipole", description: "High-impedance 300Ω balanced loop dipole" },
+  { id: "Monopole", name: "Quarter-Wave Monopole", description: "Vertical radiator above ground plane" },
+  { id: "Whip", name: "Whip / Ground-Plane", description: "Flexible λ/4 or 5λ/8 resonant whip" },
+  { id: "Loop", name: "Loop / Split-Ring", description: "Resonant circular or square magnetic loop" },
+  { id: "Helical", name: "Helical (Axial / Normal)", description: "Circularly polarized end-fire helix" },
+  { id: "Discone", name: "Discone Antenna", description: "Ultra-wideband omnidirectional VHF/UHF" },
+  { id: "Collinear", name: "Collinear Array", description: "Stacked omnidirectional high-gain vertical" },
+  // Directional & Traveling-Wave
+  { id: "Yagi", name: "Yagi-Uda", description: "Parasitic boom with reflector & directors" },
+  { id: "LPDA", name: "Log-Periodic Dipole (LPDA)", description: "Frequency-independent directional boom" },
+  { id: "Vivaldi", name: "Vivaldi Tapered-Slot", description: "UWB exponential flared planar radiator" },
+  { id: "Rhombic", name: "Rhombic Traveling-Wave", description: "High-gain HF/VHF diamond wire array" },
+  { id: "Beverage", name: "Beverage Wave Antenna", description: "Low-noise directional long-wire" },
+  { id: "Turnstile", name: "Turnstile / Crossed Dipole", description: "Quadrature-fed omnidirectional CP" },
+  // Aperture & Reflector
+  { id: "Horn", name: "Pyramidal Horn", description: "Wideband directional waveguide aperture" },
+  { id: "Parabolic", name: "Parabolic Dish Reflector", description: "High-gain prime-focus microwave dish" },
+  { id: "Cassegrain", name: "Cassegrain Dual-Reflector", description: "Hyperbolic sub-reflector satellite dish" },
+  { id: "WaveguideSlot", name: "Waveguide Slot Array", description: "Slotted rectangular waveguide radar array" },
+  { id: "CavitySlot", name: "Cavity-Backed Slot", description: "Unidirectional aerospace flush aperture" },
+  // Broadband / UWB
+  { id: "Spiral", name: "Archimedean Spiral", description: "Broadband circularly polarized radiator" },
+  { id: "Biconical", name: "Biconical Broadband", description: "Symmetric wide-angle EMC/UWB cones" },
+  { id: "Bowtie", name: "Bowtie Planar Dipole", description: "Triangular wideband printed dipole" },
 ];
 export const MATERIALS = [
   { name: "F4BME220", er: 2.2, h: 1.5, loss: 0.0007 },

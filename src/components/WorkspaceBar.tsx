@@ -21,6 +21,7 @@ import {
   Download,
   ArrowUpRight,
   LogOut,
+  FileText,
   type LucideIcon,
 } from "lucide-react";
 import { kitUrl, type Tab } from "@/lib/studio";
@@ -32,6 +33,7 @@ export const FOLDER_TABS: { id: Tab; num: string; icon: LucideIcon; label: strin
   { id: "designer", num: "03", icon: DraftingCompass, label: "Designer", color: "#cae5f0" },
   { id: "projects", num: "04", icon: FolderOpen, label: "Projects", color: "#ffd6ec" },
   { id: "integrations", num: "05", icon: Blocks, label: "Tools", color: "#d8f3dc" },
+  { id: "paper", num: "06", icon: FileText, label: "Paper", color: "#fde68a" },
 ];
 function watchProfile(update: () => void) {
   window.addEventListener("storage", update);

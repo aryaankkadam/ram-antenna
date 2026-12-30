@@ -39,17 +39,31 @@ export function fieldAt(theta: number, phi: number, p: FieldProfile) {
   const aperture = 1.39156 / Math.sin(halfAngle);
   switch (p.type) {
     case "Dipole":
+    case "FoldedDipole":
+    case "Biconical":
+    case "Bowtie":
+    case "Turnstile":
       return Math.abs(st) < 1e-6 ? 0 : Math.abs(Math.cos(Math.PI * 0.5 * ct) / st);
     case "Monopole":
+    case "Whip":
+    case "Discone":
+    case "Collinear":
       return Math.abs(st) ** 1.4 * (ct < 0 ? Math.exp(5 * ct) : 1);
     case "Loop":
       return Math.abs(st) ** 2.6;
     case "Horn":
+    case "Parabolic":
+    case "Cassegrain":
+    case "WaveguideSlot":
       return (
         Math.abs(sinc(aperture * st * Math.cos(phi) * 0.85) * sinc(aperture * st * Math.sin(phi) * 1.16)) *
         (ct > 0 ? 0.6 + 0.4 * ct : back)
       );
-    case "Yagi": {
+    case "Yagi":
+    case "LPDA":
+    case "Helical":
+    case "Rhombic":
+    case "Beverage": {
       const u = (Math.PI * (1 - ct) * 0.6) / Math.max(0.2, halfAngle);
       return (
         Math.abs(sinc(u * 2.6)) * (1 - st * st * 0.32 * (1 + Math.cos(2 * phi))) +
@@ -60,7 +74,9 @@ export function fieldAt(theta: number, phi: number, p: FieldProfile) {
       return Math.abs(sinc(aperture * angle * cut)) * (ct >= 0 ? 1 : back);
     case "Spiral":
       return Math.abs(ct) ** 1.25 * (1 - 0.1 * Math.cos(2 * phi + 4 * theta) * st ** 2);
-    case "Array": {
+    case "Array":
+    case "MIMO":
+    case "Metasurface": {
       // Separable rectangular aperture with a finite ground-plane envelope.
       const size = 1.282 / Math.sin(halfAngle);
       const taper = ct >= 0 ? 1 : back * 0.55 + (1 - back * 0.55) * Math.exp(-((ct / 0.18) ** 2));

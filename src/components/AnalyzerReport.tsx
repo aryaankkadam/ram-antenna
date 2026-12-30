@@ -1444,7 +1444,16 @@ export default function AnalyzerReport({
         </div>
       )}
 
-      {section === "prototype" && <PrototypeBlueprint design={d} result={m} onDesign={onDesign} />}
+      {section === "prototype" && (
+        <PrototypeBlueprint
+          design={d}
+          result={m}
+          onDesign={onDesign}
+          preview={preview}
+          extracted={extracted}
+          fileName={file.name}
+        />
+      )}
 
       {section === "figures" && <ReferenceFigures result={m} measured={multiPortForFigures} />}
 

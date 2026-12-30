@@ -42,6 +42,7 @@ import { DesktopRunMenu, type CSTSource } from "@/components/SolverPanels";
 import type { LinkTarget } from "@/lib/bridgeClient";
 import { removeObsoleteCaches } from "@/lib/siteCache";
 import { Analyzer } from "@/components/Analyzer";
+import { ResearchPaper } from "@/components/ResearchPaper";
 import { type AuthSession, LoginPage, readAuthSession, saveAuthSession } from "@/components/LoginPage";
 import { signOutFirebase } from "@/lib/firebase";
 import { DropMenu, Modal, PageHeading, saveCanvas, saveSvg, SelectField } from "@/components/ui";
@@ -708,6 +709,7 @@ export default function Home() {
                     {f.id === "designer" && "SYNTHESIZE PATCH, DIPOLE & ARRAY GEOMETRY"}
                     {f.id === "projects" && "SAVED DESIGNS, SWEEPS & AI ORGANIZER"}
                     {f.id === "integrations" && "MATLAB, CST STUDIO SUITE & PYTHON BRIDGE"}
+                    {f.id === "paper" && "IEEE RESEARCH PAPER, DIAGRAMS & <10% PLAGIARISM"}
                   </small>
                 </span>
               </button>
@@ -918,6 +920,7 @@ export default function Home() {
             </div>
           </>
         )}
+        {tab === "paper" && <ResearchPaper design={current} result={result} notify={notify} />}
           <footer className="anish-footer">
             <div className="anish-ft-left">
               <span className="anish-ft-label">SHRI RAM APS LAB</span>

@@ -29,17 +29,41 @@ export function calculatePatch(fGhz: number, er: number, hMm: number) {
 // A sizing and single-resonance preview. All readouts come from the same sweep.
 // It is intentionally separate from data returned by the external solvers.
 const defaults: Record<string, [number, number, number]> = {
-  // nominal peak directivity (dBi), fractional -10 dB bandwidth, half-power beamwidth
+  // nominal peak directivity (dBi), fractional -10 dB bandwidth, half-power beamwidth (deg)
   Array: [11.2, 0.036, 31.5],
   Patch: [7.1, 0.033, 77],
-  Dipole: [2.15, 0.11, 78],
-  Yagi: [11.9, 0.08, 40],
-  Horn: [14.8, 0.28, 34],
-  Monopole: [5.18, 0.085, 84],
-  Spiral: [5.4, 0.52, 90],
-  Vivaldi: [8.6, 0.46, 62],
+  PIFA: [3.2, 0.09, 95],
+  IFA: [2.8, 0.08, 100],
+  Slot: [5.4, 0.075, 82],
+  Meander: [1.9, 0.045, 105],
+  Fractal: [6.2, 0.14, 72],
+  DRA: [6.8, 0.11, 76],
+  Wearable: [5.8, 0.042, 80],
+  MIMO: [8.4, 0.085, 64],
+  Metasurface: [15.5, 0.12, 22],
   Custom: [9.4, 0.065, 44],
+  Dipole: [2.15, 0.11, 78],
+  FoldedDipole: [2.4, 0.14, 76],
+  Monopole: [5.18, 0.085, 84],
+  Whip: [3.6, 0.09, 86],
   Loop: [1.76, 0.028, 89],
+  Helical: [12.4, 0.35, 36],
+  Discone: [2.6, 0.72, 82],
+  Collinear: [7.8, 0.06, 26],
+  Yagi: [11.9, 0.08, 40],
+  LPDA: [8.5, 0.65, 55],
+  Vivaldi: [8.6, 0.46, 62],
+  Rhombic: [13.5, 0.42, 28],
+  Beverage: [6.5, 0.5, 45],
+  Turnstile: [2.2, 0.12, 92],
+  Horn: [14.8, 0.28, 34],
+  Parabolic: [28.5, 0.22, 6.5],
+  Cassegrain: [32.0, 0.2, 4.2],
+  WaveguideSlot: [18.2, 0.045, 18],
+  CavitySlot: [7.4, 0.08, 68],
+  Spiral: [5.4, 0.52, 90],
+  Biconical: [2.3, 0.68, 84],
+  Bowtie: [4.2, 0.38, 74],
 };
 export function simulateDesign(input: DesignInput) {
   const { frequencyGhz: f0, antennaType: type, dielectric: er, thicknessMm: h } = input;
@@ -47,7 +71,22 @@ export function simulateDesign(input: DesignInput) {
   const [directivity, fractional, beam] = defaults[type] || defaults.Patch;
   const material = materialOf(input.substrate);
   const round = (x: number, n = 3) => Number(x.toFixed(n));
-  const isPrinted = ["Array", "Custom", "Patch", "Spiral", "Vivaldi"].includes(type);
+  const isPrinted = [
+    "Array",
+    "Custom",
+    "Patch",
+    "PIFA",
+    "IFA",
+    "Slot",
+    "Meander",
+    "Fractal",
+    "Wearable",
+    "MIMO",
+    "Metasurface",
+    "Spiral",
+    "Vivaldi",
+    "Bowtie",
+  ].includes(type);
   const normH = isPrinted ? Math.max(0.42, Math.min(1.8, (((h / 1.5) * f0) / 4.8) ** 0.32)) : 1;
   // Losses grow with frequency and electrical thickness (dielectric loss
   // rises with normH; conductor loss with sqrt(f) and thin substrates), so

@@ -12,13 +12,14 @@ import {
   Ruler,
   Wrench,
 } from "lucide-react";
+import type { ExtractedInfo } from "@/lib/fileExtractor";
 import { buildPrototypeSpec, generateCstMacro } from "@/lib/prototype";
 import { plotScript } from "@/lib/exports";
 import { downloadText, fileSlug, ghz, type Design, type Results } from "@/lib/studio";
 import { AntennaDiagram } from "./DesignLibrary";
 import { PanelHeading, Segment, saveSvg } from "./ui";
 
-type ViewMode = "top" | "stackup" | "isometric";
+type ViewMode = "matched" | "top" | "stackup" | "isometric";
 
 function TopBlueprintSvg({
   svgRef,
@@ -347,16 +348,88 @@ function StackupSvg({
   );
 }
 
+function UploadedGeometrySvg({
+  svgRef,
+  design,
+  spec,
+  preview,
+  extracted,
+  fileName,
+}: {
+  svgRef: React.RefObject<SVGSVGElement | null>;
+  design: Design;
+  spec: ReturnType<typeof buildPrototypeSpec>;
+  preview?: string;
+  extracted?: ExtractedInfo;
+  fileName?: string;
+}) {
+  const wVal = extracted?.detectedPatchW ?? spec.patchW;
+  const lVal = extracted?.detectedPatchL ?? spec.patchL;
+  return (
+    <svg
+      ref={svgRef}
+      viewBox="0 0 560 340"
+      role="img"
+      aria-label={`${fileName || design.name} matched prototype blueprint`}
+      className="blueprint-svg"
+    >
+      <defs>
+        <pattern id="bp-grid-matched" width="16" height="16" patternUnits="userSpaceOnUse">
+          <path d="M16 0H0V16" fill="none" stroke="rgba(255,245,181,0.08)" strokeWidth="0.7" />
+        </pattern>
+        <marker id="arr-m" viewBox="0 0 8 8" refX="4" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M0 1 L7 4 L0 7 z" fill="#fff5b5" />
+        </marker>
+      </defs>
+      <rect width="560" height="340" rx="10" fill="#0f1216" />
+      <rect width="560" height="340" rx="10" fill="url(#bp-grid-matched)" />
+      <text x="18" y="22" fill="#fff5b5" fontSize="10" fontFamily="monospace">
+        MATCHED PROTOTYPE · {(fileName || design.name).slice(0, 26).toUpperCase()} · {design.antennaType.toUpperCase()}
+      </text>
+      <text x="542" y="22" textAnchor="end" fill="#ff7e4d" fontSize="10" fontFamily="monospace">
+        f0 = {ghz(spec.frequencyGhz)} GHz · εr = {spec.er} · h = {spec.thicknessMm} mm
+      </text>
+      <rect x="64" y="34" width="432" height="264" rx="6" fill="#15191f" stroke="rgba(255,245,181,0.35)" strokeWidth="1" />
+      {preview && (
+        <image
+          href={preview}
+          x="74"
+          y="42"
+          width="412"
+          height="248"
+          preserveAspectRatio="xMidYMid meet"
+        />
+      )}
+      {/* Precision dimension callouts overlaid on uploaded geometry */}
+      <line x1="88" y1="316" x2="472" y2="316" stroke="#fff5b5" strokeWidth="1.2" markerStart="url(#arr-m)" markerEnd="url(#arr-m)" />
+      <rect x="218" y="306" width="124" height="18" rx="4" fill="#0f1216" stroke="#fff5b5" strokeWidth="0.8" />
+      <text x="280" y="319" textAnchor="middle" fill="#fff5b5" fontSize="10" fontFamily="monospace">
+        W = {wVal} mm
+      </text>
+      <line x1="516" y1="44" x2="516" y2="288" stroke="#cae5f0" strokeWidth="1.2" markerStart="url(#arr-m)" markerEnd="url(#arr-m)" />
+      <text x="526" y="170" fill="#cae5f0" fontSize="10" fontFamily="monospace" transform="rotate(90 526 170)" textAnchor="middle">
+        L = {lVal} mm · Wf = {spec.feedWidth50Mm} mm
+      </text>
+    </svg>
+  );
+}
+
 export function PrototypeBlueprint({
   design,
   result,
   onDesign,
+  preview,
+  extracted,
+  fileName,
 }: {
   design: Design;
   result: Results;
   onDesign: (d: Design) => void;
+  preview?: string;
+  extracted?: ExtractedInfo;
+  fileName?: string;
 }) {
-  const [view, setView] = useState<ViewMode>("top");
+  const [view, setView] = useState<ViewMode>(preview ? "matched" : "top");
   const [copiedMacro, setCopiedMacro] = useState(false);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const spec = buildPrototypeSpec(design, result);
@@ -374,6 +447,19 @@ export function PrototypeBlueprint({
     } catch {}
   };
 
+  const viewItems: [ViewMode, string][] = preview
+    ? [
+        ["matched", "Uploaded Image"],
+        ["top", "Top PCB"],
+        ["stackup", "Stackup"],
+        ["isometric", "3D View"],
+      ]
+    : [
+        ["top", "Top PCB"],
+        ["stackup", "Stackup"],
+        ["isometric", "3D View"],
+      ];
+
   return (
     <div className="report-stack">
       <section className="panel block-panel">
@@ -383,16 +469,24 @@ export function PrototypeBlueprint({
               label="Prototype view"
               value={view}
               onChange={setView}
-              items={[
-                ["top", "Top PCB"],
-                ["stackup", "Stackup"],
-                ["isometric", "3D View"],
-              ]}
+              items={viewItems}
             />
           </div>
         </PanelHeading>
         <div className="blueprint-stage">
-          {view === "top" && <TopBlueprintSvg svgRef={svgRef} design={design} spec={spec} />}
+          {view === "matched" && preview && (
+            <UploadedGeometrySvg
+              svgRef={svgRef}
+              design={design}
+              spec={spec}
+              preview={preview}
+              extracted={extracted}
+              fileName={fileName}
+            />
+          )}
+          {(view === "top" || (view === "matched" && !preview)) && (
+            <TopBlueprintSvg svgRef={svgRef} design={design} spec={spec} />
+          )}
           {view === "stackup" && <StackupSvg svgRef={svgRef} spec={spec} />}
           {view === "isometric" && (
             <div className="board-display blueprint-iso">
