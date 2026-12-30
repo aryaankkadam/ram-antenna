@@ -874,9 +874,13 @@ export function buildSweepFromPrediction(
     const s12 = round(clamp(iso12 - 6.5 + couplingBell, -55, -8), 2);
     const s21 = round(clamp(iso21 - 6.5 + couplingBell, -55, -8), 2);
 
-    const phase = round(((Math.atan2(x1, rho1) - Math.atan(x1)) * 180) / Math.PI, 2);
-    const real = round((50 * (1 + mag1)) / Math.max(0.02, 1 - mag1), 2);
-    const imag = round((100 * x1) / Math.max(0.02, 1 - mag1), 2);
+    const phaseRad = Math.atan2(x1, rho1) - Math.atan(x1);
+    const phase = round((phaseRad * 180) / Math.PI, 2);
+    const gr = mag1 * Math.cos(phaseRad);
+    const gi = mag1 * Math.sin(phaseRad);
+    const denom = Math.max(0.02, (1 - gr) * (1 - gr) + gi * gi);
+    const real = round(clamp((50 * (1 - gr * gr - gi * gi)) / denom, 2, 450), 2);
+    const imag = round(clamp((100 * gi) / denom, -350, 350), 2);
 
     return {
       freq: round(freq, 5),

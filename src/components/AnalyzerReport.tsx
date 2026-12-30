@@ -759,8 +759,10 @@ export default function AnalyzerReport({
   const srcLabel = ts
     ? "Measured sweep"
     : prediction?.inRealDomain
-      ? "Real CST+openEMS ML v4"
-      : "Analytical EM (out of patch domain)";
+      ? "Real CST+openEMS ML v6.0"
+      : prediction?.bwOrigin === "real-em-nn"
+        ? "v6.0 34-Topo EM ML"
+        : "Analytical EM (out of patch domain)";
 
   const isFromFile = (k: keyof ExtractedOverrides) => extractedOverrides?.[k] !== undefined;
   const freqExtracted = freqSource !== "unverified-default";

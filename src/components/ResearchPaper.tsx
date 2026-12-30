@@ -691,15 +691,21 @@ export function ResearchPaper({ design: studioDesign, result: studioResult, anal
                   </tr>
                   <tr style={{ borderBottom: "1px solid #e5e5e5" }}>
                     <td style={{ padding: "5px 6px" }}>−10 dB BW</td>
-                    <td style={{ padding: "5px 6px" }} className="mono">{(activeResult.bandwidthGhz * 1000).toFixed(1)} MHz</td>
-                    <td style={{ padding: "5px 6px" }}>Gain / Dir.</td>
+                    <td style={{ padding: "5px 6px" }} className="mono">{(activeResult.bandwidthGhz * 1000).toFixed(1)} MHz ({((activeResult.bandwidthGhz / Math.max(0.05, activeDesign.frequencyGhz)) * 100).toFixed(1)}%)</td>
+                    <td style={{ padding: "5px 6px" }}>Gain / Directivity</td>
                     <td style={{ padding: "5px 6px" }} className="mono">{activeResult.gain} / {activeResult.directivity} dBi</td>
                   </tr>
+                  <tr style={{ borderBottom: "1px solid #e5e5e5" }}>
+                    <td style={{ padding: "5px 6px" }}>Radiator (W × L)</td>
+                    <td style={{ padding: "5px 6px" }} className="mono">{spec.patchW} × {spec.patchL} mm</td>
+                    <td style={{ padding: "5px 6px" }}>Efficiency / HPBW</td>
+                    <td style={{ padding: "5px 6px" }} className="mono">{(activeResult.efficiency * 100).toFixed(1)}% / {activeResult.beamwidth}°</td>
+                  </tr>
                   <tr>
-                    <td style={{ padding: "5px 6px" }}>W × L (mm)</td>
-                    <td style={{ padding: "5px 6px" }} className="mono">{spec.patchW} × {spec.patchL}</td>
-                    <td style={{ padding: "5px 6px" }}>Efficiency</td>
-                    <td style={{ padding: "5px 6px" }} className="mono">{(activeResult.efficiency * 100).toFixed(1)}%</td>
+                    <td style={{ padding: "5px 6px" }}>Ground (Wg × Lg)</td>
+                    <td style={{ padding: "5px 6px" }} className="mono">{spec.groundW} × {spec.groundL} mm</td>
+                    <td style={{ padding: "5px 6px" }}>50 Ω Feed / Substrate</td>
+                    <td style={{ padding: "5px 6px" }} className="mono">Wf={spec.feedWidth50Mm}mm · {activeDesign.substrate}</td>
                   </tr>
                 </tbody>
               </table>
