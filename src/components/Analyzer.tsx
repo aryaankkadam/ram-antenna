@@ -86,6 +86,15 @@ interface UploadItem {
   sample?: boolean;
 }
 
+export interface ActiveAnalysisSnapshot {
+  fileName: string;
+  design: Design;
+  result: Results;
+  preview?: string;
+  extracted?: ExtractedInfo;
+  multiPort?: MultiPortSample[];
+}
+
 interface Props {
   input: RefObject<HTMLInputElement | null>;
   activeTab: boolean;
@@ -95,6 +104,8 @@ interface Props {
   onDesign: (d: Design) => void;
   onTool: (tool: Tool, script?: string, project?: File) => void;
   onMatlabScript?: (script: string) => void;
+  onActiveAnalysis?: (snap: ActiveAnalysisSnapshot | null) => void;
+  onOpenPaper?: () => void;
   onModels: () => void;
   notify: (message: string, error?: boolean) => void;
 }
@@ -183,6 +194,13 @@ function buildIndependentReport(
   baseReport: Report,
   nextDesign: Design,
   overrides?: ExtractedOverrides,
+  curveHint?: {
+    digitizedCurve?: { x: number; y: number }[];
+    axisMinGhz?: number;
+    axisMaxGhz?: number;
+    axisMinDb?: number;
+    axisMaxDb?: number;
+  },
 ): { report: Report; prediction: SurrogatePrediction; multiPort: MultiPortSample[] } {
   const basePred = predictWithTrainedModel(nextDesign);
   const simBase = simulateDesign(nextDesign);
@@ -249,6 +267,7 @@ function buildIndependentReport(
     bandwidthGhz: effectiveBw,
     gainDbi: effectiveGain,
     efficiency: effectiveEff,
+    ...curveHint,
   });
 
   const model: Results = {
@@ -292,6 +311,8 @@ export function Analyzer({
   onDesign,
   onTool,
   onMatlabScript,
+  onActiveAnalysis,
+  onOpenPaper,
   onModels,
   notify,
 }: Props) {
@@ -307,6 +328,22 @@ export function Analyzer({
     const refs = images.current;
     return () => refs.forEach((url) => URL.revokeObjectURL(url));
   }, []);
+
+  useEffect(() => {
+    if (!onActiveAnalysis) return;
+    if (active?.report?.model) {
+      onActiveAnalysis({
+        fileName: active.file.name,
+        design: active.report.design,
+        result: active.report.model,
+        preview: active.preview,
+        extracted: active.extracted,
+        multiPort: active.multiPort,
+      });
+    } else if (!files.length) {
+      onActiveAnalysis(null);
+    }
+  }, [active, files.length, onActiveAnalysis]);
 
   useEffect(() => {
     onWorkspace({
@@ -622,6 +659,15 @@ export function Analyzer({
             rawReport,
             finalDesign,
             overrides,
+            plotTrace?.detected && plotTrace.curvePoints?.length
+              ? {
+                  digitizedCurve: plotTrace.curvePoints,
+                  axisMinGhz: ocrResult?.axisMinGhz,
+                  axisMaxGhz: ocrResult?.axisMaxGhz,
+                  axisMinDb: ocrResult?.axisMinDb,
+                  axisMaxDb: ocrResult?.axisMaxDb,
+                }
+              : undefined,
           );
           if (rawReport.warning) notify(rawReport.warning, true);
           apply({
@@ -891,6 +937,7 @@ Solver.FrequencyRange "3.5", "6.2"
                 onDesign={onDesign}
                 onTool={onTool}
                 onMatlabScript={onMatlabScript}
+                onOpenPaper={onOpenPaper}
                 onModels={onModels}
                 notify={notify}
               />

@@ -126,6 +126,7 @@ interface Props {
   onDesign: (d: Design) => void;
   onTool: (t: Tool, script?: string, project?: File) => void;
   onMatlabScript?: (script: string) => void;
+  onOpenPaper?: () => void;
   onModels: () => void;
   notify: (msg: string, error?: boolean) => void;
 }
@@ -342,6 +343,7 @@ export default function AnalyzerReport({
   onDesign,
   onTool,
   onMatlabScript,
+  onOpenPaper,
   onModels,
   notify,
 }: Props) {
@@ -1001,6 +1003,12 @@ export default function AnalyzerReport({
             <ArrowUpRight />
             Verify in MATLAB
           </button>
+          {onOpenPaper && (
+            <button type="button" className="btn bright small-btn" onClick={onOpenPaper}>
+              <FileChartColumn />
+              Create Research Paper
+            </button>
+          )}
           <button className="btn small-btn" onClick={() => setSection("graphs")}>
             <LineChartIcon />
             S11 / S12 Graphs
@@ -1446,6 +1454,7 @@ export default function AnalyzerReport({
 
       {section === "prototype" && (
         <PrototypeBlueprint
+          key={`${file.name}-${preview || "none"}`}
           design={d}
           result={m}
           onDesign={onDesign}

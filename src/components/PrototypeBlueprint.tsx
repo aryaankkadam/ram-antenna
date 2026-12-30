@@ -348,69 +348,96 @@ function StackupSvg({
   );
 }
 
-function UploadedGeometrySvg({
-  svgRef,
+function UploadedGeometryBlueprint({
   design,
   spec,
   preview,
   extracted,
   fileName,
 }: {
-  svgRef: React.RefObject<SVGSVGElement | null>;
   design: Design;
   spec: ReturnType<typeof buildPrototypeSpec>;
-  preview?: string;
+  preview: string;
   extracted?: ExtractedInfo;
   fileName?: string;
 }) {
   const wVal = extracted?.detectedPatchW ?? spec.patchW;
   const lVal = extracted?.detectedPatchL ?? spec.patchL;
   return (
-    <svg
-      ref={svgRef}
-      viewBox="0 0 560 340"
-      role="img"
-      aria-label={`${fileName || design.name} matched prototype blueprint`}
-      className="blueprint-svg"
+    <div
+      style={{
+        position: "relative",
+        width: "100%",
+        borderRadius: 14,
+        background: "#0f1216",
+        border: "1px solid #2b3440",
+        padding: "12px 16px 16px",
+        color: "#fff5b5",
+        fontFamily: "var(--code)",
+      }}
     >
-      <defs>
-        <pattern id="bp-grid-matched" width="16" height="16" patternUnits="userSpaceOnUse">
-          <path d="M16 0H0V16" fill="none" stroke="rgba(255,245,181,0.08)" strokeWidth="0.7" />
-        </pattern>
-        <marker id="arr-m" viewBox="0 0 8 8" refX="4" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M0 1 L7 4 L0 7 z" fill="#fff5b5" />
-        </marker>
-      </defs>
-      <rect width="560" height="340" rx="10" fill="#0f1216" />
-      <rect width="560" height="340" rx="10" fill="url(#bp-grid-matched)" />
-      <text x="18" y="22" fill="#fff5b5" fontSize="10" fontFamily="monospace">
-        MATCHED PROTOTYPE · {(fileName || design.name).slice(0, 26).toUpperCase()} · {design.antennaType.toUpperCase()}
-      </text>
-      <text x="542" y="22" textAnchor="end" fill="#ff7e4d" fontSize="10" fontFamily="monospace">
-        f0 = {ghz(spec.frequencyGhz)} GHz · εr = {spec.er} · h = {spec.thicknessMm} mm
-      </text>
-      <rect x="64" y="34" width="432" height="264" rx="6" fill="#15191f" stroke="rgba(255,245,181,0.35)" strokeWidth="1" />
-      {preview && (
-        <image
-          href={preview}
-          x="74"
-          y="42"
-          width="412"
-          height="248"
-          preserveAspectRatio="xMidYMid meet"
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          flexWrap: "wrap",
+          gap: 8,
+          fontSize: 11,
+          marginBottom: 10,
+        }}
+      >
+        <span>
+          MATCHED PROTOTYPE · {(fileName || design.name).slice(0, 32).toUpperCase()} ·{" "}
+          {design.antennaType.toUpperCase()}
+        </span>
+        <span style={{ color: "#ff7e4d" }}>
+          f0 = {ghz(spec.frequencyGhz)} GHz · εr = {spec.er} · h = {spec.thicknessMm} mm
+        </span>
+      </div>
+      <div
+        style={{
+          position: "relative",
+          display: "grid",
+          placeItems: "center",
+          minHeight: 260,
+          background:
+            "linear-gradient(rgba(255,245,181,0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(255,245,181,0.06) 1px, transparent 1px), #141920",
+          backgroundSize: "18px 18px",
+          borderRadius: 8,
+          border: "1px dashed rgba(255,245,181,0.38)",
+          padding: 16,
+          overflow: "hidden",
+        }}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={preview}
+          alt={`${fileName || design.name} prototype`}
+          style={{
+            maxWidth: "100%",
+            maxHeight: 280,
+            objectFit: "contain",
+            borderRadius: 6,
+            boxShadow: "0 0 0 1px rgba(255,245,181,0.28)",
+          }}
         />
-      )}
-      {/* Precision dimension callouts overlaid on uploaded geometry */}
-      <line x1="88" y1="316" x2="472" y2="316" stroke="#fff5b5" strokeWidth="1.2" markerStart="url(#arr-m)" markerEnd="url(#arr-m)" />
-      <rect x="218" y="306" width="124" height="18" rx="4" fill="#0f1216" stroke="#fff5b5" strokeWidth="0.8" />
-      <text x="280" y="319" textAnchor="middle" fill="#fff5b5" fontSize="10" fontFamily="monospace">
-        W = {wVal} mm
-      </text>
-      <line x1="516" y1="44" x2="516" y2="288" stroke="#cae5f0" strokeWidth="1.2" markerStart="url(#arr-m)" markerEnd="url(#arr-m)" />
-      <text x="526" y="170" fill="#cae5f0" fontSize="10" fontFamily="monospace" transform="rotate(90 526 170)" textAnchor="middle">
-        L = {lVal} mm · Wf = {spec.feedWidth50Mm} mm
-      </text>
-    </svg>
+      </div>
+      <div
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          justifyContent: "space-between",
+          gap: 8,
+          marginTop: 10,
+          fontSize: 11,
+          color: "#cae5f0",
+        }}
+      >
+        <span>W = {wVal} mm · L = {lVal} mm</span>
+        <span>50 Ω Feed Wf = {spec.feedWidth50Mm} mm · Inset y0 = {spec.insetDepthMm} mm</span>
+        <span>Ground = {spec.groundW} × {spec.groundL} mm</span>
+      </div>
+    </div>
   );
 }
 
@@ -429,7 +456,9 @@ export function PrototypeBlueprint({
   extracted?: ExtractedInfo;
   fileName?: string;
 }) {
-  const [view, setView] = useState<ViewMode>(preview ? "matched" : "top");
+  const [userView, setUserView] = useState<ViewMode | null>(null);
+  const view: ViewMode = userView ?? (preview ? "matched" : "top");
+  const setView = (v: ViewMode) => setUserView(v);
   const [copiedMacro, setCopiedMacro] = useState(false);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const spec = buildPrototypeSpec(design, result);
@@ -475,8 +504,7 @@ export function PrototypeBlueprint({
         </PanelHeading>
         <div className="blueprint-stage">
           {view === "matched" && preview && (
-            <UploadedGeometrySvg
-              svgRef={svgRef}
+            <UploadedGeometryBlueprint
               design={design}
               spec={spec}
               preview={preview}

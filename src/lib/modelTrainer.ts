@@ -512,7 +512,22 @@ export function predictWithTrainedModel(design: DesignInput | Design): Surrogate
   const lambda0M = C0 / (f0 * 1e9);
   const lambda0Mm = lambda0M * 1000;
   const hLam = clamp(h / lambda0Mm, 0.0008, 0.25);
-  const isPrinted = ["Patch", "Array", "Custom", "Spiral", "Vivaldi"].includes(design.antennaType);
+  const isPrinted = [
+    "Patch",
+    "Array",
+    "Custom",
+    "PIFA",
+    "IFA",
+    "Slot",
+    "Meander",
+    "Fractal",
+    "Wearable",
+    "MIMO",
+    "Metasurface",
+    "Spiral",
+    "Vivaldi",
+    "Bowtie",
+  ].includes(design.antennaType);
   const inRealDomain = isInRealPatchDomain(design.antennaType, f0, er, h);
 
   // Analytical EM baseline from src/lib/antenna.ts
@@ -702,7 +717,20 @@ export function predictWithTrainedModel(design: DesignInput | Design): Surrogate
  */
 export function buildSweepFromPrediction(
   f0: number,
-  pred: { s11Db: number; s12Db?: number; s21Db?: number; s22Db?: number; bandwidthGhz: number; gainDbi: number; efficiency?: number },
+  pred: {
+    s11Db: number;
+    s12Db?: number;
+    s21Db?: number;
+    s22Db?: number;
+    bandwidthGhz: number;
+    gainDbi: number;
+    efficiency?: number;
+    digitizedCurve?: { x: number; y: number }[];
+    axisMinGhz?: number;
+    axisMaxGhz?: number;
+    axisMinDb?: number;
+    axisMaxDb?: number;
+  },
 ): MultiPortSample[] {
   const bw = Math.max(f0 * 0.008, pred.bandwidthGhz);
   const rho1 = clamp(Math.pow(10, pred.s11Db / 20), 0.012, 0.72);
@@ -711,13 +739,38 @@ export function buildSweepFromPrediction(
   const iso21 = pred.s21Db ?? iso12;
   const radPct = (pred.efficiency ?? 0.85) * 100;
   const halfSpan = Math.min(f0 * 0.85, Math.max(f0 * 0.14, 3.2 * bw));
+  const dig = pred.digitizedCurve && pred.digitizedCurve.length >= 12 ? pred.digitizedCurve : null;
+  const fStart = pred.axisMinGhz !== undefined && pred.axisMaxGhz !== undefined && pred.axisMaxGhz > pred.axisMinGhz
+    ? pred.axisMinGhz
+    : Math.max(0.02, f0 - halfSpan);
+  const fEnd = pred.axisMinGhz !== undefined && pred.axisMaxGhz !== undefined && pred.axisMaxGhz > pred.axisMinGhz
+    ? pred.axisMaxGhz
+    : f0 + halfSpan;
+  const yTopDb = pred.axisMaxDb ?? 0;
+  const yBotDb = pred.axisMinDb ?? Math.min(-30, pred.s11Db - 6);
+
+  const interpDigitized = (freq: number): number | null => {
+    if (!dig || fEnd <= fStart) return null;
+    const xn = clamp((freq - fStart) / (fEnd - fStart), 0, 1);
+    let i = 0;
+    while (i < dig.length - 1 && dig[i + 1].x < xn) i++;
+    const p0 = dig[i];
+    const p1 = dig[Math.min(dig.length - 1, i + 1)];
+    const t = p1.x > p0.x ? (xn - p0.x) / (p1.x - p0.x) : 0;
+    const yn = p0.y + t * (p1.y - p0.y);
+    return clamp(yTopDb - yn * (yTopDb - yBotDb), -55, -0.3);
+  };
 
   return Array.from({ length: 241 }, (_, i) => {
-    const offset = ((i - 120) * halfSpan) / 120;
-    const freq = Math.max(0.02, f0 + offset);
+    const freq = fStart + (i / 240) * (fEnd - fStart);
+    const offset = freq - f0;
     const x1 = ((2 * offset) / bw) * Math.sqrt(Math.max(0.01, (0.1 - rho1 * rho1) / 0.9));
     const mag1_2 = (rho1 * rho1 + x1 * x1) / (1 + x1 * x1);
-    const mag1 = Math.sqrt(mag1_2);
+    const modelS11 = 10 * Math.log10(Math.max(1e-5, mag1_2));
+    const digS11 = interpDigitized(freq);
+    const s11Val = digS11 !== null ? round(0.75 * digS11 + 0.25 * modelS11, 2) : round(modelS11, 2);
+    const mag1 = Math.pow(10, Math.min(0, s11Val) / 20);
+    const magEff2 = mag1 * mag1;
 
     const x2 = ((2 * (offset - bw * 0.04)) / bw) * Math.sqrt(Math.max(0.01, (0.1 - rho2 * rho2) / 0.9));
     const mag2_2 = (rho2 * rho2 + x2 * x2) / (1 + x2 * x2);
@@ -728,23 +781,23 @@ export function buildSweepFromPrediction(
     const s21 = round(clamp(iso21 - 6.5 + couplingBell, -55, -8), 2);
 
     const phase = round(((Math.atan2(x1, rho1) - Math.atan(x1)) * 180) / Math.PI, 2);
-    const real = round((50 * (1 + rho1)) / Math.max(0.02, 1 - rho1), 2);
-    const imag = round((100 * x1) / Math.max(0.02, 1 - rho1), 2);
+    const real = round((50 * (1 + mag1)) / Math.max(0.02, 1 - mag1), 2);
+    const imag = round((100 * x1) / Math.max(0.02, 1 - mag1), 2);
 
     return {
       freq: round(freq, 5),
-      s11: round(10 * Math.log10(Math.max(1e-5, mag1_2)), 2),
+      s11: s11Val,
       s12,
       s21,
       s22: round(10 * Math.log10(Math.max(1e-5, mag2_2)), 2),
       vswr: round((1 + mag1) / Math.max(0.01, 1 - mag1), 3),
       vswr2: round((1 + mag2) / Math.max(0.01, 1 - mag2), 3),
-      gain: round(pred.gainDbi + 10 * Math.log10(Math.max(0.01, 1 - mag1_2)), 2),
+      gain: round(pred.gainDbi + 10 * Math.log10(Math.max(0.01, 1 - magEff2)), 2),
       real,
       imag,
       phase,
       radEff: round(radPct, 1),
-      totEff: round(radPct * (1 - mag1_2), 1),
+      totEff: round(radPct * (1 - magEff2), 1),
     };
   });
 }

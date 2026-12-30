@@ -41,7 +41,7 @@ import { useDesktop } from "@/components/useDesktop";
 import { DesktopRunMenu, type CSTSource } from "@/components/SolverPanels";
 import type { LinkTarget } from "@/lib/bridgeClient";
 import { removeObsoleteCaches } from "@/lib/siteCache";
-import { Analyzer } from "@/components/Analyzer";
+import { type ActiveAnalysisSnapshot, Analyzer } from "@/components/Analyzer";
 import { ResearchPaper } from "@/components/ResearchPaper";
 import { type AuthSession, LoginPage, readAuthSession, saveAuthSession } from "@/components/LoginPage";
 import { signOutFirebase } from "@/lib/firebase";
@@ -170,6 +170,7 @@ export default function Home() {
   const [projectError, setProjectError] = useState("");
   const [loadingProjects, setLoadingProjects] = useState(true);
   const [uploads, setUploads] = useState<WorkspaceUpload>({ files: [], analyses: [] });
+  const [activeAnalysis, setActiveAnalysis] = useState<ActiveAnalysisSnapshot | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const [seedScript, setSeedScript] = useState<string>();
   const [review, setReview] = useState<{ design: Design; result: Results } | null>(null);
@@ -796,6 +797,8 @@ export default function Home() {
             onDesign={fromAnalyzer}
             onTool={openIntegration}
             onMatlabScript={setSeedScript}
+            onActiveAnalysis={setActiveAnalysis}
+            onOpenPaper={() => go("paper")}
             onModels={() => go("models")}
             notify={notify}
           />
@@ -920,7 +923,9 @@ export default function Home() {
             </div>
           </>
         )}
-        {tab === "paper" && <ResearchPaper design={current} result={result} notify={notify} />}
+        {tab === "paper" && (
+          <ResearchPaper design={current} result={result} analyzerSnap={activeAnalysis} notify={notify} />
+        )}
           <footer className="anish-footer">
             <div className="anish-ft-left">
               <span className="anish-ft-label">SHRI RAM APS LAB</span>
