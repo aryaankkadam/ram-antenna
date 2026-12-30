@@ -49,6 +49,7 @@ export interface WorkspaceSnapshot {
     eff: number;
     substrate: string;
   };
+  history?: { role: "user" | "assistant"; text: string }[];
 }
 
 export interface OrganizeItem {

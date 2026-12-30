@@ -92,52 +92,67 @@ export function predictChatIntent(text: string): ClassifiedChatIntent {
   };
 }
 
-function extractEntities(text: string, sim?: WorkspaceSnapshot["simulation"]) {
-  const m = text.toLowerCase();
-  const fGhzMatch = m.match(/(\d+(?:\.\d+)?)\s*ghz/);
-  const fMhzMatch = !fGhzMatch ? m.match(/(\d+(?:\.\d+)?)\s*mhz/) : null;
-  const freqGhz = fGhzMatch
-    ? Math.max(0.05, Math.min(60, Number(fGhzMatch[1])))
-    : fMhzMatch
-      ? Math.max(0.01, Math.min(60, Number(fMhzMatch[1]) / 1000))
-      : sim?.freq ?? 2.45;
+function extractEntities(
+  text: string,
+  sim?: WorkspaceSnapshot["simulation"],
+  history?: WorkspaceSnapshot["history"],
+) {
+  const combinedHistory = (history ?? [])
+    .slice(-4)
+    .map((h) => h.text)
+    .reverse()
+    .join(" \n ");
 
-  const substrate = /ro4003|4003c/.test(m)
-    ? "Rogers RO4003C"
-    : /ro4350|4350b/.test(m)
-      ? "Rogers RO4350B"
-      : /5880|duroid/.test(m)
-        ? "RT/duroid 5880"
-        : /f4b/.test(m)
-          ? "F4BME220"
-          : /ceramic|alumina/.test(m)
-            ? "Ceramic"
-            : /air|foam/.test(m)
-              ? "Air / Foam"
-              : /fr[- ]?4/.test(m)
-                ? "FR4"
-                : sim?.substrate || "FR4";
+  const findFreq = (s: string): number | undefined => {
+    const low = s.toLowerCase();
+    const g = low.match(/(\d+(?:\.\d+)?)\s*ghz/);
+    if (g) return Math.max(0.05, Math.min(60, Number(g[1])));
+    const mhz = low.match(/(\d+(?:\.\d+)?)\s*mhz/);
+    if (mhz) return Math.max(0.01, Math.min(60, Number(mhz[1]) / 1000));
+    return undefined;
+  };
 
-  const mat = materialOf(substrate);
-  let topo: string | undefined;
-  for (const key of Object.keys(ANTENNA_RESEARCH_DB)) {
-    if (key !== "Custom" && m.includes(key.toLowerCase())) {
-      topo = key;
-      break;
+  const findSub = (s: string): string | undefined => {
+    const low = s.toLowerCase();
+    if (/ro4003|4003c/.test(low)) return "Rogers RO4003C";
+    if (/ro4350|4350b/.test(low)) return "Rogers RO4350B";
+    if (/5880|duroid/.test(low)) return "RT/duroid 5880";
+    if (/f4b/.test(low)) return "F4BME220";
+    if (/ceramic|alumina/.test(low)) return "Ceramic";
+    if (/air|foam/.test(low)) return "Air / Foam";
+    if (/fr[- ]?4/.test(low)) return "FR4";
+    return undefined;
+  };
+
+  const findTopos = (s: string): string[] => {
+    const low = s.toLowerCase();
+    const found: string[] = [];
+    for (const key of Object.keys(ANTENNA_RESEARCH_DB)) {
+      if (key !== "Custom" && new RegExp(`\\b${key.toLowerCase()}\\b`).test(low)) {
+        found.push(key);
+      }
     }
-  }
-  if (!topo) {
-    if (/uwb|wideband|taper/.test(m)) topo = "Vivaldi";
-    else if (/5g|mmwave|28\s*ghz|beam/.test(m)) topo = "PhasedArray";
-    else if (/gps|circular|rhcp|helix/.test(m)) topo = "Helical";
-    else if (/mimo|diversity|2port/.test(m)) topo = "MIMO";
-    else if (/satellite|dish/.test(m)) topo = "Parabolic";
-    else if (/ble|iot|compact|watch/.test(m)) topo = "PIFA";
-    else if (/lora|long range|directional/.test(m)) topo = "Yagi";
-    else topo = sim?.type || "Patch";
-  }
+    if (!found.length) {
+      if (/uwb|wideband|taper/.test(low)) found.push("Vivaldi");
+      else if (/5g|mmwave|28\s*ghz|beam/.test(low)) found.push("PhasedArray");
+      else if (/gps|circular|rhcp|helix/.test(low)) found.push("Helical");
+      else if (/mimo|diversity|2port/.test(low)) found.push("MIMO");
+      else if (/satellite|dish/.test(low)) found.push("Parabolic");
+      else if (/ble|iot|compact|watch/.test(low)) found.push("PIFA");
+      else if (/lora|long range|directional/.test(low)) found.push("Yagi");
+    }
+    return found;
+  };
 
-  return { freqGhz, substrate, er: mat.er, hMm: mat.h, tanD: mat.loss, topo };
+  const freqGhz = findFreq(text) ?? findFreq(combinedHistory) ?? sim?.freq ?? 2.45;
+  const substrate = findSub(text) ?? findSub(combinedHistory) ?? sim?.substrate ?? "FR4";
+  const mat = materialOf(substrate);
+  const currentTopos = findTopos(text);
+  const historyTopos = currentTopos.length ? [] : findTopos(combinedHistory);
+  const allTopos = currentTopos.length ? currentTopos : historyTopos;
+  const topo = allTopos[0] ?? sim?.type ?? "Patch";
+
+  return { freqGhz, substrate, er: mat.er, hMm: mat.h, tanD: mat.loss, topo, allTopos };
 }
 
 export function generateTrainedChatReply(
@@ -151,7 +166,7 @@ export function generateTrainedChatReply(
 } {
   const intent = predictChatIntent(message);
   const sim = ctx.simulation;
-  const { freqGhz, substrate, er, hMm, tanD, topo } = extractEntities(message, sim);
+  const { freqGhz, substrate, er, hMm, tanD, topo, allTopos } = extractEntities(message, sim, ctx.history);
   const profile = ANTENNA_RESEARCH_DB[topo] ?? ANTENNA_RESEARCH_DB.Patch;
   const p = calculatePatch(freqGhz, er, hMm);
   const wf = microstripWidth50Ohm(er, hMm, 50);
@@ -382,17 +397,43 @@ export function generateTrainedChatReply(
     }
 
     case "topology_compare": {
+      if (allTopos.length >= 2) {
+        const cmpLines = allTopos.slice(0, 3).map((tKey) => {
+          const prof = ANTENNA_RESEARCH_DB[tKey] ?? ANTENNA_RESEARCH_DB.Patch;
+          const m = predictWithTrainedModel({
+            antennaType: tKey,
+            frequencyGhz: freqGhz,
+            substrate,
+            feedType: "Inset Feed",
+            polarization: "Linear",
+            targetGain: 7,
+            thicknessMm: hMm,
+            dielectric: er,
+          });
+          return `• **${prof.name} (${tKey}):** Gain **${m.gainDbi} dBi**, −10 dB BW **${(m.bandwidthGhz * 1000).toFixed(1)} MHz** (${m.fractionalBwPct}%), S11 **${m.s11Db} dB**, HPBW **${m.beamwidthDeg}°**, Eff **${(m.efficiency * 100).toFixed(1)}%**. Pol: ${prof.polarization}.`;
+        });
+        return {
+          intent,
+          actions: [{ type: "open-designer", label: "Compare in Designer", tab: "designer" }],
+          chips: [`Design ${freqGhz} GHz ${allTopos[0]}`, `Design ${freqGhz} GHz ${allTopos[1]}`, "Substrate guide"],
+          reply: [
+            `**Side-by-Side Comparison @ ${freqGhz} GHz (${substrate}):**`,
+            ...cmpLines,
+            `**Recommendation:** Choose **${allTopos[0]}** or **${allTopos[1]}** depending on whether your priority is **higher directional gain** vs. **wider fractional bandwidth / compact PCB footprint**.`,
+          ].join("\n\n"),
+        };
+      }
       return {
         intent,
         actions: [{ type: "open-designer", label: "Browse All 34 Topologies", tab: "designer" }],
-        chips: ["Design 2.45 GHz Patch", "Design 5.8 GHz Array", "Widen bandwidth"],
+        chips: ["Compare Patch vs Vivaldi", "Design 5.8 GHz Array", "Widen bandwidth"],
         reply: [
-          `Topology Selection Comparison (34 Supported Topologies):`,
+          `**Topology Selection Comparison (34 Supported Topologies @ ${freqGhz} GHz):**`,
           `• **Patch / InsetPatch / SlotPatch:** Low-profile PCB, 6–8 dBi gain, narrow-to-moderate BW (3–18%). Best for Wi-Fi, 5G, GPS.`,
           `• **PIFA / Meander / Fractal:** Compact internal IoT/handset antennas (2–5 dBi, multi-band).`,
           `• **Vivaldi / Bowtie / LogPeriodic / Spiral:** Ultra-wideband (40–150% BW) for UWB radar, EMC, and wideband sensing.`,
           `• **Array / PhasedArray / Horn / Parabolic:** High directional gain (12–38 dBi) for 5G mmWave, radar, and satellite links.`,
-          `• **MIMO / MassiveMIMO:** Multi-port diversity & high isolation (|S12| < −20 dB).`,
+          `• **MIMO / MassiveMIMO:** Multi-port diversity & high isolation (\`|S12| < −20 dB\`).`,
         ].join("\n\n"),
       };
     }

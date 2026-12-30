@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { DropMenu } from "./ui";
+import { ChatFormattedText } from "./ChatFormattedText";
 import { ghz, typeName, type Design, type Results } from "@/lib/studio";
 import type { AiAction, WorkspaceSnapshot } from "@/lib/aiCore";
 import type { ModelMode } from "@/lib/models";
@@ -116,7 +117,13 @@ export function AiDock({
           body: JSON.stringify({
             mode: engine,
             message,
-            context: local ? { ...context, simulation: params } : params,
+            context: local
+              ? {
+                  ...context,
+                  simulation: params,
+                  history: messages.slice(-6).map((msg) => ({ role: msg.role, text: msg.text })),
+                }
+              : params,
           }),
         },
       );
@@ -227,7 +234,7 @@ export function AiDock({
                 {m.provider}
               </small>
             )}
-            <p>{m.text}</p>
+            <ChatFormattedText text={m.text} />
             {m.actions?.map((a) => (
               <button key={a.type} className="prompt" onClick={() => act(a)}>
                 {a.label}

@@ -19,6 +19,7 @@ import { buildPrototypeSpec } from "@/lib/prototype";
 import { db, ghz, type Design, type Results } from "@/lib/studio";
 import type { TouchstoneResult } from "@/lib/touchstone";
 import type { Engine } from "./AiDock";
+import { ChatFormattedText } from "./ChatFormattedText";
 import { DropMenu } from "./ui";
 
 interface ChatMsg {
@@ -286,7 +287,7 @@ export function AnalyzerChat(props: AnalyzerChatProps) {
                 {m.provider}
               </small>
             )}
-            <p>{m.text}</p>
+            <ChatFormattedText text={m.text} />
             {m.actions && m.actions.length > 0 && (
               <div className="msg-actions">
                 {m.actions.map((a) => (
