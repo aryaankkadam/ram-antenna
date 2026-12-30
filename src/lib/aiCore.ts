@@ -1,6 +1,7 @@
 // Shri Ram APS Deep AI — full-time, keyless RF reasoning engine.
 // Intent classifier → design/spec recommendation → diagnostics → actionable output.
 import { calculatePatch } from "./antenna";
+import { generateTrainedChatReply } from "./aiChatEngine";
 
 export type AiActionType =
   | "navigate"
@@ -863,32 +864,23 @@ export function runAiCore(messageRaw: string, ctx: WorkspaceSnapshot = {}): AiCo
         confidence: intent.confidence,
       };
     }
-    case "greeting": {
-      actions.push({ type: "open-organizer", label: "Open AI Organizer", tab: "organizer" });
-      return {
-        reply:
-          "I'm Shri Ram APS Core — the full-time built-in AI engine. I: (1) classify, recommend and diagnose antenna types & substrates, (2) sort uploads/projects into the Organizer, (3) operate the website with one-click actions, (4) remember what you use (frequency, type), (5) guide real MATLAB + CST through the desktop bridge, (6) explain every measuring parameter (gain, S11, VSWR, bandwidth, εeff, λG…) and how to connect Gemini. No key is needed for Core. GPT-6.3 Astra Max, GLM, Kimi and Gemini (Google AI Studio) are optional cloud connections.",
-        actions,
-        chips,
-        remember,
-        intent,
-        confidence: intent.confidence,
-      };
-    }
+    case "greeting":
     default: {
-      const kb = matchKB(message);
-      if (kb) {
-        actions.push({ type: "navigate", tab: "studio", label: "Open Studio" });
-        return { reply: kb, actions, chips, remember, intent, confidence: intent.confidence };
+      if (/(gemini|api key|openrouter|glm)/i.test(m)) {
+        const kb = matchKB(message);
+        if (kb) {
+          actions.push({ type: "navigate", tab: "models", label: "Open AI Models" });
+          return { reply: kb, actions, chips, remember, intent, confidence: intent.confidence };
+        }
       }
-      actions.push({ type: "sort-now", label: "Sort my workspace" });
+      const trained = generateTrainedChatReply(message, ctx);
       return {
-        reply: `I'm your full-time Shri Ram APS Core AI — always on, zero keys. I can sort your antenna files/projects, explain S11/gain/patterns and every measuring parameter, recommend topology/substrate/feed per goal, guide MATLAB + CST on your own PC, and connect Google Gemini when you want a cloud brain. Try: “design Yagi for high gain at 5.8 GHz”, “explain all measuring parameters”, or “how to connect gemini”.`,
-        actions,
-        chips,
+        reply: trained.reply,
+        actions: trained.actions.length ? trained.actions : actions,
+        chips: trained.chips.length ? trained.chips : chips,
         remember,
         intent,
-        confidence: 0.75,
+        confidence: trained.intent.confidence,
       };
     }
   }

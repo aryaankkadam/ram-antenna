@@ -12,6 +12,7 @@ import {
   MessageSquarePlus,
   Sparkles,
 } from "lucide-react";
+import { generateTrainedChatReply } from "@/lib/aiChatEngine";
 import type { ExtractedInfo } from "@/lib/fileExtractor";
 import type { SurrogatePrediction } from "@/lib/modelTrainer";
 import { buildPrototypeSpec } from "@/lib/prototype";
@@ -113,8 +114,20 @@ function buildLocalReportAnswer(
     };
   }
 
+  const trained = generateTrainedChatReply(q, {
+    simulation: {
+      type: d.antennaType,
+      freq: f,
+      gain: rad?.gainDbi ?? r.gain,
+      s11,
+      vswr,
+      bw: bwGhz,
+      eff: rad ? rad.radEfficiencyPct / 100 : r.efficiency,
+      substrate: d.substrate,
+    },
+  });
   return {
-    text: `Complete snapshot for "${props.fileName}" (${d.antennaType} @ ${ghz(f)} GHz, ${d.substrate}):\n\n• S11: ${db(s11)} dB (${pred?.s11Origin === "analytical-em" ? "analytical" : "real EM ML"}) · S12: ${db(s12)} dB · S21: ${db(s21)} dB · S22: ${db(s22)} dB (analytical)\n• VSWR: ${vswr.toFixed(2)}:1 · −10 dB BW: ${(bwGhz * 1000).toFixed(1)} MHz (${pred?.bwOrigin === "real-em-nn" ? "real CST+openEMS ML" : "analytical"})\n• Gain: ${(rad?.gainDbi ?? r.gain).toFixed(2)} dBi · Directivity: ${(rad?.directivityDbi ?? r.directivity).toFixed(2)} dBi · Eff: ${(rad?.radEfficiencyPct ?? r.efficiency * 100).toFixed(1)}% (analytical)\n• HPBW: E=${rad?.hpbwEDeg ?? r.beamwidth}° / H=${rad?.hpbwHDeg ?? r.beamwidth}° · Patch: ${spec.patchW}×${spec.patchL} mm\n\nAsk about S12/isolation, radiation & far-field, Q-factors, training data provenance, or prototype dimensions.`,
+    text: trained.reply,
     actions: [
       { label: "All S-Param Graphs", run: props.onShowGraphs },
       { label: "3D Pattern", run: props.onShowPattern },
