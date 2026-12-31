@@ -673,6 +673,7 @@ export function ResearchPaper({ design: studioDesign, result: studioResult, anal
                 III. Results &amp; Performance Summary
               </h3>
               <p style={{ fontSize: 13, lineHeight: 1.65, color: "#111" }}>{resultsText}</p>
+              <div className="fluid-table-wrap">
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12, marginTop: 8 }}>
                 <thead>
                   <tr style={{ borderBottom: "2px solid #000", textAlign: "left" }}>
@@ -709,6 +710,7 @@ export function ResearchPaper({ design: studioDesign, result: studioResult, anal
                   </tr>
                 </tbody>
               </table>
+              </div>
             </section>
 
             <section style={{ marginBottom: 14 }}>
