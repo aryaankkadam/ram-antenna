@@ -18,6 +18,7 @@ import {
   buildAntennaToolboxScript,
   buildMatlabFromCST,
   buildMatlabVerifyScript,
+  toMatlabFileName,
   type LinkTarget,
   type RunResult,
 } from "@/lib/bridgeClient";
@@ -108,15 +109,19 @@ function buildModelMatlabScript(design: Design, result: Results): string {
     s21Curve: sampled.map((p) => p.s21),
     s22Curve: sampled.map((p) => p.s22),
     vswrCurve: sampled.map((p) => p.vswr),
+    vswr2Curve: sampled.map((p) => p.vswr2),
     gainCurve: sampled.map((p) => p.gain),
     radEffCurve: sampled.map((p) => p.radEff),
     totEffCurve: sampled.map((p) => p.totEff),
+    realCurve: sampled.map((p) => p.real),
+    imagCurve: sampled.map((p) => p.imag),
+    phaseCurve: sampled.map((p) => p.phase),
     eCutDb: eCut,
     hCutDb: hCut,
     isMeasured: false,
     sourceLabel: pred.inRealDomain
-      ? "Real CST+openEMS ML v4 (f0/BW) + analytical EM (S12/radiation)"
-      : "Analytical EM (outside patch dataset domain)",
+      ? "Real CST+openEMS ML v6.0 (f0/BW/S11) + analytical EM (S12/radiation)"
+      : "v6.0 34-Topo EM ML + analytical EM",
   });
 }
 
@@ -142,7 +147,9 @@ export function MatlabPanel({ desktop, open, design, result, sourceCode, setScri
   const input = useRef<HTMLInputElement>(null);
   const projectSpec = buildPrototypeSpec(design, result);
   const projectMatlabScript = generateMatlabProjectScript(design, projectSpec, result);
-  const projectSlug = fileSlug(design.name || `${design.antennaType}-${ghz(design.frequencyGhz)}ghz`);
+  const validBaseFile = toMatlabFileName(`${design.name || design.antennaType}_${Math.round(design.frequencyGhz * 100)}cghz`);
+  const validResultFile = toMatlabFileName(`ram_${design.antennaType}_${Math.round(design.frequencyGhz * 100)}cghz_result`);
+  const projectSlug = validBaseFile.replace(/\.m$/, "");
   const run = () => {
     setConfirm(false);
     void desktop.run("matlab", { code: script, timeoutSec: 590, workDir });
@@ -159,18 +166,28 @@ export function MatlabPanel({ desktop, open, design, result, sourceCode, setScri
           <span className="tag ok">{design.antennaType} · {ghz(design.frequencyGhz)} GHz</span>
         </div>
         <p className="form-note">
-          Generate a complete MATLAB Antenna Toolbox <code>.m</code> project for <b>{design.name || design.antennaType}</b>{" "}
-          ({projectSpec.patchW} × {projectSpec.patchL} mm on {design.substrate}) that builds the exact 3D antenna,
-          plots S11, input impedance, 3D radiation pattern, E/H cuts, and saves <code>{projectSlug}_matlab_project.mat</code>.
+          Download <b>All Graphs &amp; Params (.m)</b> for every Analyzer/Studio figure (S11, S12, S21, S22, VSWR 1/2,
+          Gain, Efficiency, Return Loss, E/H polar cuts, 3D radiation pattern, Re/Im Z<sub>in</sub>, Phase, Q-factors &amp;
+          all parameters), or download the standalone <b>3D Antenna Toolbox (.m)</b> builder for{" "}
+          <b>{design.name || design.antennaType}</b> ({projectSpec.patchW} × {projectSpec.patchL} mm on {design.substrate}).
+          MATLAB filenames must use only letters, numbers, and underscores — no spaces, hyphens, or <code>(2)</code>.
         </p>
         <div className="action-row" style={{ flexWrap: "wrap", gap: 8 }}>
           <button
             type="button"
             className="btn bright"
-            onClick={() => downloadText(`${projectSlug}-matlab-project.m`, projectMatlabScript, "text/plain")}
+            onClick={() => downloadText(validResultFile, script, "text/plain")}
           >
             <Download size={15} />
-            Create MATLAB File (.m)
+            All Graphs &amp; Params (.m)
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => downloadText(`${projectSlug}_toolbox.m`, projectMatlabScript, "text/plain")}
+          >
+            <Download size={15} />
+            3D Toolbox Model (.m)
           </button>
           <button
             type="button"
@@ -189,7 +206,7 @@ export function MatlabPanel({ desktop, open, design, result, sourceCode, setScri
             onClick={() => setShowMatlabScript((v) => !v)}
           >
             <FileCode2 size={15} />
-            {showMatlabScript ? "Hide MATLAB Script" : "Preview MATLAB Script"}
+            {showMatlabScript ? "Hide Script" : "Preview Script"}
           </button>
         </div>
         {showMatlabScript && (
@@ -299,7 +316,7 @@ export function MatlabPanel({ desktop, open, design, result, sourceCode, setScri
           <button
             className="btn"
             disabled={!script.trim()}
-            onClick={() => downloadText("ram_antenna_result.m", script)}
+            onClick={() => downloadText(validResultFile, script)}
           >
             <Download />
             Save .m

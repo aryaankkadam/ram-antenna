@@ -682,17 +682,21 @@ export default function AnalyzerReport({
       s21Curve: sampled.map((p) => p.s21),
       s22Curve: sampled.map((p) => p.s22),
       vswrCurve: sampled.map((p) => p.vswr),
+      vswr2Curve: sampled.map((p) => p.vswr2),
       gainCurve: sampled.map((p) => p.gain),
       radEffCurve: sampled.map((p) => p.radEff),
       totEffCurve: sampled.map((p) => p.totEff),
+      realCurve: sampled.map((p) => p.real),
+      imagCurve: sampled.map((p) => p.imag),
+      phaseCurve: sampled.map((p) => p.phase),
       eCutDb: eCut,
       hCutDb: hCut,
       isMeasured: Boolean(ts),
       sourceLabel: ts
         ? "Measured sweep + analytical radiation"
         : prediction?.inRealDomain
-          ? "Real CST+openEMS ML v4 (f0/BW) + analytical EM (S12/radiation)"
-          : "Analytical EM (outside patch dataset domain)",
+          ? "Real CST+openEMS ML v6.0 (f0/BW/S11) + analytical EM (S12/radiation)"
+          : "v6.0 34-Topo EM ML + analytical EM",
     });
   }, [
     multiPort,

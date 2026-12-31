@@ -368,7 +368,11 @@ export function generateMatlabProjectScript(design: Design, spec: PrototypeSpec,
   const f0Hz = `${spec.frequencyGhz}e9`;
   const fMinHz = `${Math.max(0.05, Number((spec.frequencyGhz * 0.7).toFixed(3)))}e9`;
   const fMaxHz = `${Number((spec.frequencyGhz * 1.3).toFixed(3))}e9`;
-  const slug = (design.name || `${design.antennaType}_${spec.frequencyGhz}GHz`).replace(/[^A-Za-z0-9_-]/g, "_");
+  const rawSlug = (design.name || `${design.antennaType}_${spec.frequencyGhz}GHz`)
+    .replace(/[^A-Za-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 42);
+  const slug = /^[A-Za-z]/.test(rawSlug) ? rawSlug : `ant_${rawSlug || "project"}`;
 
   const antennaBuilder = (() => {
     switch (design.antennaType) {

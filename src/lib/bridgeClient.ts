@@ -327,13 +327,31 @@ export interface MatlabVerifyInput {
   s21Curve: number[];
   s22Curve: number[];
   vswrCurve?: number[];
+  vswr2Curve?: number[];
   gainCurve?: number[];
   radEffCurve?: number[];
   totEffCurve?: number[];
+  realCurve?: number[];
+  imagCurve?: number[];
+  phaseCurve?: number[];
   eCutDb: number[];
   hCutDb: number[];
   isMeasured: boolean;
   sourceLabel?: string;
+}
+
+/**
+ * Produces a strictly valid MATLAB script filename:
+ * starts with a letter, contains only [A-Za-z0-9_], ends with .m.
+ */
+export function toMatlabFileName(raw: string, fallback = "shri_ram_aps_result"): string {
+  const cleaned = (raw || "")
+    .replace(/\.[^/.]+$/, "")
+    .replace(/[^A-Za-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 48);
+  const base = cleaned || fallback;
+  return /^[A-Za-z]/.test(base) ? `${base}.m` : `ant_${base}.m`;
 }
 
 /**
@@ -412,6 +430,45 @@ export function buildMatlabVerifyScript(v: MatlabVerifyInput): string {
           const gg2 = Math.pow(10, Math.min(0, s) / 10);
           return Number((radEff * (1 - gg2)).toFixed(1));
         });
+  const vswr2Vec =
+    v.vswr2Curve && v.vswr2Curve.length === v.freqsGhz.length
+      ? v.vswr2Curve
+      : v.s22Curve.map((s) => {
+          const gg = Math.pow(10, Math.min(-0.05, s) / 20);
+          return Number(((1 + gg) / Math.max(0.01, 1 - gg)).toFixed(3));
+        });
+  const phaseVec =
+    v.phaseCurve && v.phaseCurve.length === v.freqsGhz.length
+      ? v.phaseCurve
+      : v.freqsGhz.map((f, i) => {
+          const off = f - f0;
+          const bwG = Math.max(f0 * 0.008, bw10Mhz / 1000);
+          const rho1 = Math.max(0.012, Math.min(0.72, Math.pow(10, Math.min(-0.1, v.s11Curve[i] ?? v.predS11Db) / 20)));
+          const x1 = (2 * off) / bwG;
+          return Number((((Math.atan2(x1, rho1) - Math.atan(x1)) * 180) / Math.PI).toFixed(2));
+        });
+  const realVec =
+    v.realCurve && v.realCurve.length === v.freqsGhz.length
+      ? v.realCurve
+      : v.s11Curve.map((s, i) => {
+          const mag = Math.pow(10, Math.min(-0.05, s) / 20);
+          const ph = ((phaseVec[i] ?? 0) * Math.PI) / 180;
+          const gr = mag * Math.cos(ph);
+          const gi = mag * Math.sin(ph);
+          const den = Math.max(0.02, (1 - gr) * (1 - gr) + gi * gi);
+          return Number(Math.max(2, Math.min(450, (50 * (1 - gr * gr - gi * gi)) / den)).toFixed(2));
+        });
+  const imagVec =
+    v.imagCurve && v.imagCurve.length === v.freqsGhz.length
+      ? v.imagCurve
+      : v.s11Curve.map((s, i) => {
+          const mag = Math.pow(10, Math.min(-0.05, s) / 20);
+          const ph = ((phaseVec[i] ?? 0) * Math.PI) / 180;
+          const gr = mag * Math.cos(ph);
+          const gi = mag * Math.sin(ph);
+          const den = Math.max(0.02, (1 - gr) * (1 - gr) + gi * gi);
+          return Number(Math.max(-350, Math.min(350, (100 * gi) / den)).toFixed(2));
+        });
 
   const builderBlock =
     v.antennaType === "Dipole"
@@ -436,8 +493,9 @@ export function buildMatlabVerifyScript(v: MatlabVerifyInput): string {
 % Shri Ram APS - Full Result & Radiation Script for MATLAB
 % Design / File : ${safeName} (${v.antennaType} @ ${f0.toFixed(4)} GHz)
 % Provenance    : ${srcNote}
-% Generates the EXACT same S-parameters, Gain, Efficiency, HPBW, Q-factors,
-% E/H-plane cuts, and 3D radiation pattern shown on the website.
+% Generates the EXACT same S-parameters, VSWR, Impedance, Phase, Gain,
+% Efficiency, HPBW, Q-factors, E/H-plane cuts, and 3D radiation pattern
+% shown on the website.
 % If Antenna Toolbox is installed, also runs a separate MoM verification.
 % =========================================================================
 
@@ -451,9 +509,13 @@ S12_dB = ${toVec(v.s12Curve)};
 S21_dB = ${toVec(v.s21Curve)};
 S22_dB = ${toVec(v.s22Curve)};
 VSWR_1 = ${toVec(vswrVec)};
+VSWR_2 = ${toVec(vswr2Vec)};
 Gain_f = ${toVec(gainVec)};
 Eff_r  = ${toVec(radEffVec)};
 Eff_t  = ${toVec(totEffVec)};
+Z_real = ${toVec(realVec)};
+Z_imag = ${toVec(imagVec)};
+S11_ph = ${toVec(phaseVec)};
 
 % --- E-Plane (phi=0 deg) & H-Plane (phi=90 deg) Radiation Cuts (dBi) ---
 theta_deg = 0:360;
@@ -468,19 +530,19 @@ fprintf(' Provenance              : %s\\n', '${srcNote}');
 fprintf('=================================================================\\n');
 fprintf(' [Multi-Port S-Parameters & Matching]\\n');
 fprintf('  Resonant Frequency f0               : %.4f GHz\\n', f0_GHz);
-fprintf('  -10 dB Band (fL - fH)               : %.4f - %.4f GHz (%.1f MHz, %.2f%%%%)\\n', ${fL.toFixed(4)}, ${fH.toFixed(4)}, ${bw10Mhz.toFixed(1)}, ${fracBw.toFixed(2)});
+fprintf('  -10 dB Band (fL - fH)               : %.4f - %.4f GHz (%.1f MHz, %.2f%%)\\n', ${fL.toFixed(4)}, ${fH.toFixed(4)}, ${bw10Mhz.toFixed(1)}, ${fracBw.toFixed(2)});
 fprintf('  -6 dB Bandwidth (VSWR <= 3)         : %.1f MHz\\n', ${bw6Mhz.toFixed(1)});
 fprintf('  S11 (Port 1) / Return Loss          : %.2f dB / %.2f dB\\n', ${v.predS11Db.toFixed(2)}, ${Math.abs(v.predS11Db).toFixed(2)});
 fprintf('  S12 (Isolation) / S21 (Coupling)    : %.2f dB / %.2f dB\\n', ${v.predS12Db.toFixed(2)}, ${s21.toFixed(2)});
 fprintf('  S22 (Port 2 Reflection)             : %.2f dB\\n', ${s22.toFixed(2)});
 fprintf('  VSWR (Port 1 / Port 2)              : %.3f:1 / %.3f:1\\n', ${vswr1.toFixed(3)}, ${vswr2.toFixed(3)});
 fprintf('  |Gamma| / Mismatch Loss             : %.4f / %.3f dB\\n', ${gamma.toFixed(4)}, ${mismatch.toFixed(3)});
-fprintf('  Reflected / Accepted Power          : %.2f%%%% / %.2f%%%%\\n', ${refPct.toFixed(2)}, ${accPct.toFixed(2)});
+fprintf('  Reflected / Accepted Power          : %.2f%% / %.2f%%\\n', ${refPct.toFixed(2)}, ${accPct.toFixed(2)});
 fprintf('\\n [Radiation Parameters]\\n');
 fprintf('  Peak Directivity                    : %.2f dBi (%.2fx linear)\\n', ${v.predDirDbi.toFixed(2)}, ${dirLin.toFixed(2)});
 fprintf('  IEEE Peak Gain                      : %.2f dBi (%.2fx linear)\\n', ${v.predGainDbi.toFixed(2)}, ${gainLin.toFixed(2)});
 fprintf('  Realized Gain (incl. mismatch)      : %.2f dBi\\n', ${realizedGain.toFixed(2)});
-fprintf('  Radiation / Total Efficiency        : %.1f%%%% / %.1f%%%%\\n', ${radEff.toFixed(1)}, ${totEff.toFixed(1)});
+fprintf('  Radiation / Total Efficiency        : %.1f%% / %.1f%%\\n', ${radEff.toFixed(1)}, ${totEff.toFixed(1)});
 fprintf('  HPBW E-Plane (phi=0) / H-Plane (90) : %.1f deg / %.1f deg\\n', ${v.predHpbwE.toFixed(1)}, ${v.predHpbwH.toFixed(1)});
 fprintf('  Front-to-Back (F/B) / SLL           : %.1f dB / %.1f dB\\n', ${fb.toFixed(1)}, ${sll.toFixed(1)});
 fprintf('  Axial Ratio / XPD                   : %.1f dB / %.1f dB\\n', ${ar.toFixed(1)}, ${xpd.toFixed(1)});
@@ -524,9 +586,9 @@ title(sprintf('Realized Gain (Peak %.2f dBi)', ${realizedGain.toFixed(2)}));
 subplot(2,2,3);
 plot(f_vec, Eff_r, 'LineWidth', 2, 'Color', [0.15 0.45 0.92]); hold on; grid on;
 plot(f_vec, Eff_t, '--', 'LineWidth', 2, 'Color', [0.95 0.35 0.1]);
-ylim([0 100]); xlabel('Frequency (GHz)'); ylabel('Efficiency (%%%%)');
+ylim([0 100]); xlabel('Frequency (GHz)'); ylabel('Efficiency (%%)');
 legend('Radiation Eff.', 'Total Eff.', 'Location', 'best');
-title(sprintf('Efficiency (Rad %.1f%%%% / Tot %.1f%%%%)', ${radEff.toFixed(1)}, ${totEff.toFixed(1)}));
+title(sprintf('Efficiency (Rad %.1f%% / Tot %.1f%%)', ${radEff.toFixed(1)}, ${totEff.toFixed(1)}));
 
 subplot(2,2,4);
 plot(f_vec, -S11_dB, 'LineWidth', 2, 'Color', [0.58 0.3 0.85]); grid on; hold on;
@@ -559,16 +621,45 @@ Z3 = R_mag .* cos(TH);
 figure('Name', '3D Radiation Pattern (Gain dBi)', 'Color', 'w', 'Position', [180 120 820 660]);
 surf(X3, Y3, Z3, G3_dBi, 'EdgeColor', 'none');
 colormap(jet); cb = colorbar; ylabel(cb, 'Gain (dBi)');
-caxis([floor_dBi ${v.predGainDbi.toFixed(2)}]);
+clim([floor_dBi ${v.predGainDbi.toFixed(2)}]);
 axis equal tight; grid on; view(38, 26); shading interp;
 xlabel('X'); ylabel('Y'); zlabel('Z (Boresight)');
-title(sprintf('3D Radiation Pattern @ %.3f GHz | Gain %.2f dBi | Eff %.1f%%%% | F/B %.1f dB', ...
+title(sprintf('3D Radiation Pattern @ %.3f GHz | Gain %.2f dBi | Eff %.1f%% | F/B %.1f dB', ...
     f0_GHz, ${v.predGainDbi.toFixed(2)}, ${radEff.toFixed(1)}, ${fb.toFixed(1)}));
+
+% --- Figure 5: Input Impedance (Re/Im Zin), S11 Phase & Port 2 VSWR ---
+figure('Name', 'Impedance, Phase & Port 2 VSWR', 'Color', 'w', 'Position', [220 140 1080 620]);
+subplot(2,2,1);
+plot(f_vec, Z_real, 'LineWidth', 2, 'Color', [0.05 0.38 0.85]); hold on; grid on;
+yline(50, '--k', '50 ohm');
+xlabel('Frequency (GHz)'); ylabel('Re(Z_{in}) (ohm)');
+title('Input Resistance Re(Z_{in})');
+
+subplot(2,2,2);
+plot(f_vec, Z_imag, 'LineWidth', 2, 'Color', [0.9 0.25 0.15]); hold on; grid on;
+yline(0, '--k', '0 ohm');
+xlabel('Frequency (GHz)'); ylabel('Im(Z_{in}) (ohm)');
+title('Input Reactance Im(Z_{in})');
+
+subplot(2,2,3);
+plot(f_vec, S11_ph, 'LineWidth', 2, 'Color', [0.48 0.22 0.8]); grid on;
+xlabel('Frequency (GHz)'); ylabel('Phase (deg)');
+title('S11 Phase Response');
+
+subplot(2,2,4);
+plot(f_vec, VSWR_2, 'LineWidth', 2, 'Color', [0.85 0.55 0.05]); hold on; grid on;
+yline(2, '--r', 'VSWR 2:1');
+ylim([1 max(4, min(10, max(VSWR_2)))]);
+xlabel('Frequency (GHz)'); ylabel('VSWR_2');
+title('Port 2 VSWR vs Frequency');
 
 % --- Optional Separate Full-Wave Verification (if Antenna Toolbox exists) ---
 if ~isempty(which('patchMicrostrip'))
     fprintf('Running separate Antenna Toolbox MoM calculation for cross-check...\\n');
 ${builderBlock}
+    figure('Name', 'Antenna Toolbox 3D Geometry', 'Color', 'w');
+    show(ant);
+    title('3D Antenna Geometry (${v.antennaType})');
     f_sim = linspace(${(fLow * 1e9).toExponential(5)}, ${(fHigh * 1e9).toExponential(5)}, 51);
     sp = sparameters(ant, f_sim);
     s11_ml = 20 * log10(max(abs(squeeze(sp.Parameters(1,1,:))), eps));
@@ -579,7 +670,7 @@ ${builderBlock}
 
     fprintf('\\n%-22s | %-12s | %-12s | %-10s\\n', 'Metric', 'Website', 'MATLAB MoM', 'Delta');
     fprintf('%s\\n', repmat('-', 1, 64));
-    fprintf('%-22s | %9.4f GHz | %9.4f GHz | %+6.2f%%%%\\n', 'Resonant f0', f0_GHz, f0_ml, (f0_ml - f0_GHz) / f0_GHz * 100);
+    fprintf('%-22s | %9.4f GHz | %9.4f GHz | %+6.2f%%\\n', 'Resonant f0', f0_GHz, f0_ml, (f0_ml - f0_GHz) / f0_GHz * 100);
     fprintf('%-22s | %9.2f dB  | %9.2f dB  | %+6.2f dB\\n', 'Min S11', ${v.predS11Db.toFixed(2)}, s11_min_ml, s11_min_ml - ${v.predS11Db.toFixed(2)});
     fprintf('%-22s | %9.2f dBi | %9.2f dBi | %+6.2f dB\\n', 'Peak Directivity', ${v.predDirDbi.toFixed(2)}, dir_ml, dir_ml - ${v.predDirDbi.toFixed(2)});
     fprintf('%-22s | %9.2f dBi | %9.2f dBi | %+6.2f dB\\n', 'Peak Gain', ${v.predGainDbi.toFixed(2)}, gain_ml, gain_ml - ${v.predGainDbi.toFixed(2)});
