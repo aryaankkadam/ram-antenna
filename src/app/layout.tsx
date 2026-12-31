@@ -13,15 +13,15 @@ export const metadata: Metadata = {
   description:
     "Design antennas, explore radiation patterns, analyze measured S-parameters and connect your MATLAB and CST workspace. Presented by AP-S.",
   applicationName: "Shri Ram APS",
-  manifest: "/shri-ram-aps/manifest.json",
+  manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
     title: "Shri Ram APS",
     statusBarStyle: "black-translucent",
   },
   icons: {
-    icon: "/shri-ram-aps/icon-192.png",
-    apple: "/shri-ram-aps/icon-192.png",
+    icon: "/icon-192.png",
+    apple: "/icon-192.png",
   },
 };
 

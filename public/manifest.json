@@ -2,27 +2,27 @@
   "name": "Shri Ram APS — RF Design Studio",
   "short_name": "Shri Ram APS",
   "description": "Design antennas, analyze S-parameters & radiation patterns, generate IEEE research papers, and connect MATLAB & CST Studio.",
-  "start_url": "/shri-ram-aps/",
-  "scope": "/shri-ram-aps/",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#090a0d",
   "theme_color": "#ffe14d",
   "icons": [
     {
-      "src": "/shri-ram-aps/icon-192.png",
+      "src": "/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "/shri-ram-aps/icon-512.png",
+      "src": "/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "/shri-ram-aps/ram.svg",
+      "src": "/ram.svg",
       "sizes": "any",
       "type": "image/svg+xml"
     }

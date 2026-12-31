@@ -39,9 +39,8 @@ export function usePwaInstall() {
 export default function PwaInstall() {
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const base = window.location.pathname.startsWith("/shri-ram-aps") ? "/shri-ram-aps" : "";
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register(`${base}/sw.js`).catch(() => undefined);
+      navigator.serviceWorker.register("/sw.js").catch(() => undefined);
     }
     const onPrompt = (e: Event) => {
       e.preventDefault();
