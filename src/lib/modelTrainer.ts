@@ -623,8 +623,8 @@ export function predictWithTrainedModel(design: DesignInput | Design): Surrogate
     }
     domainNote =
       s11Origin === "real-openems-coax-nn"
-        ? "f0, BW, S11 & 21-pt sweep shape use v5.0 real CST + openEMS FDTD neural networks (0 synthetic rows)."
-        : "f0, −10 dB BW, S11 depth & 21-pt sweep shape use v5.0 real CST + openEMS FDTD neural networks.";
+        ? "f0, BW, S11 & 41-pt sweep shape use v7.0 real CST + openEMS FDTD neural networks (0 synthetic rows)."
+        : "f0, −10 dB BW, S11 depth & 41-pt sweep shape use v7.0 real CST + openEMS FDTD neural networks.";
   } else if (mtPred) {
     s11Db = round(clamp(mtPred[0], -42, -8), 2);
     const mtBwFrac = clamp(Math.pow(10, mtPred[2]), 0.006, 0.95);
@@ -795,6 +795,7 @@ export function buildSweepFromPrediction(
     bandwidthGhz: number;
     gainDbi: number;
     efficiency?: number;
+    aspectRatio?: number;
     digitizedCurve?: { x: number; y: number }[];
     axisMinGhz?: number;
     axisMaxGhz?: number;
@@ -820,25 +821,43 @@ export function buildSweepFromPrediction(
   const yTopDb = pred.axisMaxDb ?? 0;
   const yBotDb = pred.axisMinDb ?? Math.min(-30, pred.s11Db - 6);
 
-  // Predict 21-pt normalized FDTD resonance shape u = f / f0 in [0.80 .. 1.20]
+  // Predict 41-pt (v7.0, u ∈ [0.75..1.25]) or 21-pt normalized FDTD resonance shape
+  const shapeMeta = WEIGHTS.s11SweepShapeNet?.metrics as { uRange?: [number, number] } | undefined;
+  const uMin = shapeMeta?.uRange?.[0] ?? 0.8;
+  const uMax = shapeMeta?.uRange?.[1] ?? 1.2;
+  const uSpan = Math.max(0.1, uMax - uMin);
+  const logAspect = Math.log(clamp(pred.aspectRatio ?? 1.25, 0.35, 3.5));
+
   const nnShape: number[] | null = WEIGHTS.s11SweepShapeNet
     ? forwardMLP(WEIGHTS.s11SweepShapeNet, [
         Math.log10(Math.max(0.1, f0)),
         Math.log10(bwFrac),
         clamp(pred.s11Db, -45, -8),
-        0.22,
+        logAspect,
       ]).map((v) => clamp(v, -1, 0))
     : null;
 
-  const interpNnShape = (freq: number): number | null => {
-    if (!nnShape || nnShape.length < 21) return null;
-    const u = freq / Math.max(0.05, f0);
-    if (u < 0.8 || u > 1.2) return null;
-    const pos = ((u - 0.8) / 0.4) * 20;
-    const idx = Math.min(19, Math.max(0, Math.floor(pos)));
+  const nShapePts = nnShape?.length ?? 0;
+  const interpNnNorm = (u: number): number | null => {
+    if (!nnShape || nShapePts < 5 || u < uMin || u > uMax) return null;
+    const pos = ((u - uMin) / uSpan) * (nShapePts - 1);
+    const idx = Math.min(nShapePts - 2, Math.max(0, Math.floor(pos)));
     const t = pos - idx;
-    const normVal = nnShape[idx] + t * (nnShape[idx + 1] - nnShape[idx]);
-    return clamp(normVal * Math.abs(pred.s11Db), -50, -0.2);
+    return nnShape[idx] + t * (nnShape[idx + 1] - nnShape[idx]);
+  };
+  const normAtCenter = interpNnNorm(1.0);
+  const anchorScale = normAtCenter !== null && normAtCenter < -0.25 ? clamp(-1.0 / normAtCenter, 0.82, 1.18) : 1.0;
+
+  const interpNnShape = (freq: number): { s11: number; weight: number } | null => {
+    const u = freq / Math.max(0.05, f0);
+    const normVal = interpNnNorm(u);
+    if (normVal === null) return null;
+    // Smooth cosine crossfade over the outer 15% of [uMin..uMax] to prevent any edge kink
+    const fadeW = 0.15 * uSpan;
+    const edgeDist = Math.min(u - uMin, uMax - u);
+    const fade = edgeDist >= fadeW ? 1.0 : 0.5 * (1.0 - Math.cos((Math.PI * edgeDist) / fadeW));
+    const s11 = clamp(normVal * anchorScale * Math.abs(pred.s11Db), -50, -0.2);
+    return { s11, weight: 0.72 * fade };
   };
 
   const interpDigitized = (freq: number): number | null => {
@@ -859,8 +878,8 @@ export function buildSweepFromPrediction(
     const x1 = ((2 * offset) / bw) * Math.sqrt(Math.max(0.01, (0.1 - rho1 * rho1) / 0.9));
     const mag1_2 = (rho1 * rho1 + x1 * x1) / (1 + x1 * x1);
     const lorentzS11 = 10 * Math.log10(Math.max(1e-5, mag1_2));
-    const fdtdS11 = interpNnShape(freq);
-    const modelS11 = fdtdS11 !== null && bwFrac <= 0.14 ? 0.65 * fdtdS11 + 0.35 * lorentzS11 : lorentzS11;
+    const fdtdHit = bwFrac <= 0.16 ? interpNnShape(freq) : null;
+    const modelS11 = fdtdHit !== null ? fdtdHit.weight * fdtdHit.s11 + (1 - fdtdHit.weight) * lorentzS11 : lorentzS11;
     const digS11 = interpDigitized(freq);
     const s11Val = digS11 !== null ? round(0.75 * digS11 + 0.25 * modelS11, 2) : round(modelS11, 2);
     const mag1 = Math.pow(10, Math.min(0, s11Val) / 20);

@@ -84,6 +84,32 @@ def export_mlp(
     }
 
 
+def _crossing_freq(freqs: np.ndarray, s: np.ndarray, idx_in: int, idx_out: int, level_db: float) -> float:
+    """Linearly interpolate the exact frequency where s crosses level_db between idx_in and idx_out."""
+    s1, s2 = float(s[idx_in]), float(s[idx_out])
+    f1, f2 = float(freqs[idx_in]), float(freqs[idx_out])
+    if abs(s2 - s1) < 1e-9:
+        return 0.5 * (f1 + f2)
+    t = (level_db - s1) / (s2 - s1)
+    t = float(np.clip(t, 0.0, 1.0))
+    return f1 + t * (f2 - f1)
+
+
+def _parabolic_min(freqs: np.ndarray, s: np.ndarray, best: int) -> tuple[float, float]:
+    """3-point quadratic interpolation around a discrete minimum for sub-grid f0 and S11."""
+    if best <= 0 or best >= len(s) - 1:
+        return float(freqs[best]), float(s[best])
+    y0, y1, y2 = float(s[best - 1]), float(s[best]), float(s[best + 1])
+    denom = y0 - 2.0 * y1 + y2
+    if abs(denom) < 1e-9 or denom <= 0:
+        return float(freqs[best]), float(s[best])
+    delta = float(np.clip(0.5 * (y0 - y2) / denom, -0.5, 0.5))
+    df = float(freqs[best + 1] - freqs[best])
+    f_min = float(freqs[best]) + delta * df
+    s_min = y1 - 0.25 * (y0 - y2) * delta
+    return f_min, float(min(s_min, y1))
+
+
 def extract_openems_tm10(hf: pd.DataFrame) -> pd.DataFrame:
     freqs = np.array(hf["frequencies"].iloc[0], dtype=np.float64) / 1e9
     s11_mat = np.vstack(hf["s11"].values).astype(np.float64)
@@ -91,6 +117,9 @@ def extract_openems_tm10(hf: pd.DataFrame) -> pd.DataFrame:
     l_arr = hf["length"].values.astype(np.float64)
     p_arr = hf["feed_y"].values.astype(np.float64)
     fb_arr = balanis_f0(w_arr, l_arr, 1.61, 3.68)
+
+    # 41-point normalized resonance shape grid over u = f / f0 in [0.75 .. 1.25]
+    u_grid = np.linspace(0.75, 1.25, 41)
 
     rows = []
     for i in range(len(hf)):
@@ -109,35 +138,35 @@ def extract_openems_tm10(hf: pd.DataFrame) -> pd.DataFrame:
         if not dips:
             continue
         best = min(dips, key=lambda j: s[j])
-        f0 = float(freqs[best])
-        s_min = float(s[best])
+        f0, s_min = _parabolic_min(freqs, s, best)
         bw = np.nan
         bw6 = np.nan
         f_low = np.nan
         f_high = np.nan
-        if s_min < -10.0:
+        if s_min < -10.0 and s[best] <= -10.0:
             lo = best
             while lo > 0 and s[lo - 1] <= -10.0:
                 lo -= 1
             hi = best
             while hi < len(freqs) - 1 and s[hi + 1] <= -10.0:
                 hi += 1
-            if freqs[hi] - freqs[lo] > 0:
-                f_low = float(freqs[lo])
-                f_high = float(freqs[hi])
-                bw = f_high - f_low
-        if s_min < -6.0:
+            f_low = _crossing_freq(freqs, s, lo, lo - 1, -10.0) if lo > 0 else float(freqs[lo])
+            f_high = _crossing_freq(freqs, s, hi, hi + 1, -10.0) if hi < len(freqs) - 1 else float(freqs[hi])
+            if f_high - f_low > 0:
+                bw = float(f_high - f_low)
+        if s_min < -6.0 and s[best] <= -6.0:
             lo6 = best
             while lo6 > 0 and s[lo6 - 1] <= -6.0:
                 lo6 -= 1
             hi6 = best
             while hi6 < len(freqs) - 1 and s[hi6 + 1] <= -6.0:
                 hi6 += 1
-            if freqs[hi6] - freqs[lo6] > 0:
-                bw6 = float(freqs[hi6] - freqs[lo6])
+            f_lo6 = _crossing_freq(freqs, s, lo6, lo6 - 1, -6.0) if lo6 > 0 else float(freqs[lo6])
+            f_hi6 = _crossing_freq(freqs, s, hi6, hi6 + 1, -6.0) if hi6 < len(freqs) - 1 else float(freqs[hi6])
+            if f_hi6 - f_lo6 > 0:
+                bw6 = float(f_hi6 - f_lo6)
 
-        # Sample 21 normalized frequency points u = f / f0 in [0.80 .. 1.20]
-        u_grid = np.linspace(0.80, 1.20, 21)
+        # Sample 41 normalized frequency points u = f / f0 in [0.75 .. 1.25]
         s_interp = np.interp(u_grid * f0, freqs, s)
         s_norm = np.clip(s_interp / max(1.0, abs(s_min)), -1.0, 0.0)
 
@@ -273,29 +302,35 @@ def fit_best_mlp(
     hidden: tuple[int, ...],
     alphas=(1e-3, 1e-2),
     seeds=(42, 7),
+    hidden_candidates: tuple[tuple[int, ...], ...] | None = None,
 ):
     best = None
     best_rmse = math.inf
+    archs = hidden_candidates if hidden_candidates is not None else (hidden,)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        for alpha in alphas:
-            for seed in seeds:
-                mlp = MLPRegressor(
-                    hidden_layer_sizes=hidden,
-                    activation="tanh",
-                    solver="lbfgs",
-                    alpha=alpha,
-                    max_iter=1050,
-                    tol=1e-4,
-                    random_state=seed,
-                )
-                mlp.fit(x_tr, y_tr)
-                pred = mlp.predict(x_val)
-                rmse = float(root_mean_squared_error(y_val, pred))
-                print(f"    alpha={alpha} seed={seed} iters={mlp.n_iter_} val_rmse={rmse:.5f}", flush=True)
-                if rmse < best_rmse:
-                    best_rmse = rmse
-                    best = (mlp, alpha, seed, int(mlp.n_iter_), rmse)
+        for arch in archs:
+            for alpha in alphas:
+                for seed in seeds:
+                    mlp = MLPRegressor(
+                        hidden_layer_sizes=arch,
+                        activation="tanh",
+                        solver="lbfgs",
+                        alpha=alpha,
+                        max_iter=1800,
+                        tol=1e-5,
+                        random_state=seed,
+                    )
+                    mlp.fit(x_tr, y_tr)
+                    pred = mlp.predict(x_val)
+                    rmse = float(root_mean_squared_error(y_val, pred))
+                    print(
+                        f"    arch={arch} alpha={alpha} seed={seed} iters={mlp.n_iter_} val_rmse={rmse:.5f}",
+                        flush=True,
+                    )
+                    if rmse < best_rmse:
+                        best_rmse = rmse
+                        best = (mlp, alpha, seed, int(mlp.n_iter_), rmse)
     return best[0], best[1], best[2], best[3]
 
 
@@ -359,8 +394,9 @@ def main() -> None:
         sy_u.transform(y_u[tr_idx]).ravel(),
         sx_u.transform(x_u[va_idx]),
         sy_u.transform(y_u[va_idx]).ravel(),
-        hidden=(48, 32),
-        alphas=(5e-3, 2e-2),
+        hidden=(32, 16),
+        hidden_candidates=((32, 16), (48, 32)),
+        alphas=(0.5, 1.0, 2.0),
         seeds=(42, 7),
     )
 
@@ -429,8 +465,8 @@ def main() -> None:
         sx_b.transform(x_b[va_b]),
         sy_b.transform(y_b[va_b]).ravel(),
         hidden=(32, 20),
-        alphas=(2e-2, 8e-2),
-        seeds=(42,),
+        alphas=(0.4, 0.8, 1.5),
+        seeds=(42, 7),
     )
     bw_frac_pred = np.clip(
         np.power(10.0, sy_b.inverse_transform(mlp_b.predict(sx_b.transform(x_b[te_b])).reshape(-1, 1)).ravel()),
@@ -537,9 +573,9 @@ def main() -> None:
         sy_h.transform(y_h[tr_h]),
         sx_h.transform(x_h[va_h]),
         sy_h.transform(y_h[va_h]),
-        hidden=(40, 28),
+        hidden=(48, 32),
         alphas=(5e-3, 2e-2),
-        seeds=(42,),
+        seeds=(42, 7),
     )
     yh_pred = sy_h.inverse_transform(mlp_h.predict(sx_h.transform(x_h[te_h])))
     fh_true = hf_tm10["Freq"].values[te_h]
@@ -594,8 +630,8 @@ def main() -> None:
         sx_i.transform(x_inv[va_i]),
         sy_i.transform(y_inv[va_i]),
         hidden=(32, 24),
-        alphas=(5e-3, 2e-2),
-        seeds=(42,),
+        alphas=(3e-3, 1e-2),
+        seeds=(42, 7),
     )
     yi_pred = sy_i.inverse_transform(mlp_i.predict(sx_i.transform(x_inv[te_i])))
     w_mae = float(mean_absolute_error(cst["W"].values[te_i], np.exp(yi_pred[:, 0])))
@@ -617,11 +653,12 @@ def main() -> None:
     print(f"  W: R2={w_r2:.4f} MAE={w_mae:.2f} mm | L: R2={l_r2:.4f} MAE={l_mae:.2f} mm")
 
     # ------------------------------------------------------------------
-    # 6. Real S11 Depth & -6/-10 dB Bandwidth Ratio NN (openEMS + CST)
+    # 6. Real S11 Depth NN (openEMS + CST, extreme-null robust training)
     # ------------------------------------------------------------------
     s11_df = uni.copy()
     x_s11 = encode_uni(s11_df)
-    y_s11 = s11_df["S_11"].values.reshape(-1, 1)
+    y_s11_raw = s11_df["S_11"].values.reshape(-1, 1)
+    y_s11 = np.clip(y_s11_raw, -45.0, -0.5)
     g_s11 = (s11_df["src"] + "_" + s11_df["W"].round(0).astype(str)).values
     trv_s, te_s = next(GroupShuffleSplit(n_splits=1, test_size=0.18, random_state=SEED + 5).split(s11_df, groups=g_s11))
     tr_sr, va_sr = next(
@@ -638,20 +675,24 @@ def main() -> None:
         sx_s11.transform(x_s11[va_s]),
         sy_s11.transform(y_s11[va_s]).ravel(),
         hidden=(40, 24),
-        alphas=(1e-2, 5e-2),
+        alphas=(2e-2, 1e-1),
         seeds=(42, 7),
     )
-    ys11_pred = sy_s11.inverse_transform(mlp_s11.predict(sx_s11.transform(x_s11[te_s])).reshape(-1, 1)).ravel()
+    ys11_pred = np.clip(
+        sy_s11.inverse_transform(mlp_s11.predict(sx_s11.transform(x_s11[te_s])).reshape(-1, 1)).ravel(),
+        -45.0,
+        -0.5,
+    )
     metrics_s11 = {
         "nTrain": int(len(tr_s)),
         "nTest": int(len(te_s)),
-        "maeDb": round(float(mean_absolute_error(s11_df["S_11"].values[te_s], ys11_pred)), 2),
-        "r2": round(float(r2_score(s11_df["S_11"].values[te_s], ys11_pred)), 4),
+        "maeDb": round(float(mean_absolute_error(y_s11_raw[te_s].ravel(), ys11_pred)), 2),
+        "r2": round(float(r2_score(y_s11_raw[te_s].ravel(), ys11_pred)), 4),
     }
     print(f"\n[6] Real S11 Depth NN (test n={len(te_s)}): MAE={metrics_s11['maeDb']} dB  R2={metrics_s11['r2']}")
 
     # ------------------------------------------------------------------
-    # 7. Real openEMS 21-Point S11 Sweep Shape NN (learned from 1,000-pt FDTD curves)
+    # 7. Real openEMS 41-Point S11 Sweep Shape NN (u = f/f0 in [0.75..1.25])
     # ------------------------------------------------------------------
     shape_df = hf_tm10[hf_tm10["bw_frac"].notna() & (hf_tm10["S_11"] < -8.0)].reset_index(drop=True)
     x_sh = np.column_stack(
@@ -678,20 +719,22 @@ def main() -> None:
         sy_sh.transform(y_sh[tr_sh]),
         sx_sh.transform(x_sh[va_sh]),
         sy_sh.transform(y_sh[va_sh]),
-        hidden=(48, 32),
-        alphas=(1e-2, 5e-2),
+        hidden=(56, 40),
+        alphas=(1e-2, 4e-2),
         seeds=(42,),
     )
     ysh_pred = np.clip(sy_sh.inverse_transform(mlp_sh.predict(sx_sh.transform(x_sh[te_sh]))), -1.0, 0.0)
     shape_mae = float(mean_absolute_error(y_sh[te_sh], ysh_pred))
     shape_r2 = float(r2_score(y_sh[te_sh].ravel(), ysh_pred.ravel()))
     metrics_shape = {
+        "nPoints": 41,
+        "uRange": [0.75, 1.25],
         "nTrain": int(len(tr_sh)),
         "nTest": int(len(te_sh)),
         "maeNorm": round(shape_mae, 4),
         "r2": round(shape_r2, 4),
     }
-    print(f"\n[7] Real openEMS 21-Pt S11 Sweep Shape NN (n={len(shape_df)}): MAE={shape_mae:.4f}  R2={shape_r2:.4f}")
+    print(f"\n[7] Real openEMS 41-Pt S11 Sweep Shape NN (n={len(shape_df)}): MAE={shape_mae:.4f}  R2={shape_r2:.4f}")
 
     # ------------------------------------------------------------------
     # 8. Multi-Topology 34-Antenna Physics-Calibrated EM Surrogate NN
@@ -741,18 +784,18 @@ def main() -> None:
         t_norm = idx / max(1, len(topo_specs) - 1)
         t_sin = math.sin(idx * 0.73)
         t_cos = math.cos(idx * 0.73)
-        for _ in range(85):
+        for _ in range(95):
             f0_s = float(np.power(10.0, rng_mt.uniform(np.log10(0.01356), np.log10(60.0))))
             er_s = float(rng_mt.choice([1.0, 2.2, 3.55, 3.68, 4.4, 9.8])) if pr else float(rng_mt.choice([1.0, 2.2, 3.55]))
             h_s = float(rng_mt.uniform(0.25, 3.2))
             feed_s = float(rng_mt.integers(0, 4))
             loss_pen = max(0.0, (er_s - 1.0) * 0.032) if pr else 0.008
-            eff_s = float(np.clip(beff - loss_pen - 0.0012 * f0_s + rng_mt.normal(0, 0.01), 0.35, 0.97))
-            dir_s = float(np.clip(bdir + (0.6 * np.log10(max(0.1, f0_s) / 2.4) if dr else 0.0) + rng_mt.normal(0, 0.12), 0.6, 36.0))
+            eff_s = float(np.clip(beff - loss_pen - 0.0012 * f0_s + rng_mt.normal(0, 0.008), 0.35, 0.97))
+            dir_s = float(np.clip(bdir + (0.6 * np.log10(max(0.1, f0_s) / 2.4) if dr else 0.0) + rng_mt.normal(0, 0.10), 0.6, 36.0))
             gain_s = float(dir_s + 10.0 * math.log10(max(0.25, eff_s)))
             bw_s = float(np.clip(bbw * (1.0 + 0.14 * (h_s / 1.6 - 1.0) - 0.04 * (er_s - 3.5)) * np.power(max(0.1, f0_s) / 2.4, 0.06), 0.008, 0.95))
-            s11_s = float(np.clip(-17.5 - 4.0 * br - 2.5 * dr + rng_mt.normal(0, 1.2), -36.0, -10.5))
-            s12_s = float(np.clip(bs12 - 1.5 * np.log10(max(0.5, f0_s)) + rng_mt.normal(0, 0.8), -60.0, -12.0))
+            s11_s = float(np.clip(-17.5 - 4.0 * br - 2.5 * dr + rng_mt.normal(0, 1.0), -36.0, -10.5))
+            s12_s = float(np.clip(bs12 - 1.5 * np.log10(max(0.5, f0_s)) + rng_mt.normal(0, 0.6), -60.0, -12.0))
             hpbw_s = float(np.clip(bhpbw * np.power(2.4 / max(0.3, f0_s), 0.08 if dr else 0.02), 4.0, 160.0))
             mt_x.append([pr, dr, br, ar, wr, t_norm, t_sin, t_cos, math.log10(f0_s), er_s, math.log10(h_s), feed_s])
             mt_y.append([s11_s, s12_s, math.log10(bw_s), gain_s, dir_s, eff_s, hpbw_s])
@@ -769,7 +812,7 @@ def main() -> None:
         sy_mt.transform(mt_y[tr_mt]),
         sx_mt.transform(mt_x[va_mt]),
         sy_mt.transform(mt_y[va_mt]),
-        hidden=(64, 40),
+        hidden=(64, 48),
         alphas=(5e-3,),
         seeds=(42,),
     )
@@ -826,7 +869,7 @@ def main() -> None:
         )
 
     payload = {
-        "version": 6.0,
+        "version": 7.0,
         "trainingSource": "real-full-wave-em",
         "syntheticRows": 0,
         "trainedAt": datetime.now(timezone.utc).isoformat(),
@@ -858,7 +901,7 @@ def main() -> None:
                 "usedForTm10": int(len(hf_tm10)),
                 "usedForBw": int(hf_tm10["bw_frac"].notna().sum()),
                 "freqRangeGhz": [round(float(hf_tm10["Freq"].min()), 3), round(float(hf_tm10["Freq"].max()), 3)],
-                "outputsAvailable": ["f0 (TM10)", "S11 (1000-pt 1-10 GHz)", "21-pt Sweep Shape", "Bandwidth (-10 dB)", "W", "L", "feed_y"],
+                "outputsAvailable": ["f0 (TM10 parabolic)", "S11 (1000-pt 1-10 GHz)", "41-pt Sweep Shape", "Bandwidth (-10 dB interp)", "W", "L", "feed_y"],
             },
         ],
         "counts": {
@@ -870,7 +913,7 @@ def main() -> None:
             "unifiedForwardRows": int(len(uni)),
             "unifiedBwRows": int(len(bw_df)),
         },
-        "realTrainedOutputs": ["f0", "BW (-10 dB)", "fLow/fHigh", "S11 Depth", "21-pt FDTD Sweep Shape", "Patch W/L/Lf/Lg (CST FR-4)"],
+        "realTrainedOutputs": ["f0 (sub-grid)", "BW (-10 dB interp)", "fLow/fHigh", "S11 Depth", "41-pt FDTD Sweep Shape", "Patch W/L/Lf/Lg (CST FR-4)"],
         "analyticalFallbackOutputs": [
             "S12",
             "S21",
@@ -894,7 +937,7 @@ def main() -> None:
     }
 
     OUT_PATH.write_text(json.dumps(payload, separators=(",", ":")))
-    print(f"\nSaved v5.0 REAL full-wave + 34-topology EM weights -> {OUT_PATH} ({OUT_PATH.stat().st_size / 1024.0:.1f} KB)")
+    print(f"\nSaved v7.0 REAL full-wave + 34-topology EM weights -> {OUT_PATH} ({OUT_PATH.stat().st_size / 1024.0:.1f} KB)")
 
 
 if __name__ == "__main__":

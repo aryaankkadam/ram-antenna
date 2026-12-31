@@ -267,6 +267,7 @@ function buildIndependentReport(
     bandwidthGhz: effectiveBw,
     gainDbi: effectiveGain,
     efficiency: effectiveEff,
+    aspectRatio: simBase.patch.W / Math.max(0.1, simBase.patch.L),
     ...curveHint,
   });
 

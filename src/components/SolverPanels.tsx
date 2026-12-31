@@ -46,6 +46,7 @@ function buildModelMatlabScript(design: Design, result: Results): string {
     bandwidthGhz: pred.bandwidthGhz,
     gainDbi: pred.gainDbi,
     efficiency: pred.efficiency,
+    aspectRatio: spec.patchW / Math.max(0.1, spec.patchL),
   });
   const stride = Math.max(1, Math.floor(sweep.length / 80));
   const sampled = sweep.filter((_, i) => i % stride === 0 || i === sweep.length - 1);
