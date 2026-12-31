@@ -84,15 +84,17 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  background: #111A2B;
+  background: var(--input);
+  color: var(--text);
   text-align: left;
   border-radius: 10px;
   padding: 13px 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--field-edge);
   white-space: normal;
 }
 .template-list-grid button:hover {
-  border-color: #696a70;
+  border-color: var(--accent);
+  background: var(--panel-2);
 }
 .template-list-grid button.selected {
   border-color: var(--accent);
