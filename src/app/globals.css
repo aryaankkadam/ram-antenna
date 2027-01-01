@@ -705,11 +705,16 @@ img {
 .reset-btn,
 .advanced-btn,
 .link-btn {
-  color: #8FA1BC;
+  color: var(--sub);
   gap: 6px;
   font-size: 13px;
-  font-weight: 475;
+  font-weight: 500;
   line-height: 1.5;
+}
+.reset-btn:hover,
+.advanced-btn:hover,
+.link-btn:hover {
+  color: var(--text);
 }
 .parameter-form {
   display: flex;
@@ -729,8 +734,8 @@ img {
 .modal-form label > span:not(.select-wrap),
 .form-field > span {
   display: block;
-  color: #c6c7ce;
-  font-weight: 470;
+  color: var(--sub);
+  font-weight: 520;
   font-size: 13.5px;
   line-height: 1.4;
   letter-spacing: -0.005em;
@@ -754,9 +759,9 @@ select,
   background-color: var(--input);
   border: 1px solid var(--field-edge);
   border-radius: 8px;
-  color: #E9EFF8;
+  color: var(--text);
   font-size: 14px;
-  font-weight: 440;
+  font-weight: 480;
 }
 select {
   padding-right: 35px;
@@ -767,8 +772,8 @@ select:hover,
 .modal-form label > input:hover,
 .form-field > input:hover,
 .search-input:hover {
-  border-color: #3D5478;
-  background: #141F33;
+  border-color: var(--accent);
+  background: var(--panel);
 }
 select:focus-visible,
 .text-field:focus,
@@ -782,8 +787,8 @@ select:focus-visible,
   box-shadow: 0 0 0 3px #FF8A3D1c;
 }
 select option {
-  color: #E9EFF8;
-  background: #0B1220;
+  color: var(--text);
+  background: var(--panel);
 }
 .select-wrap.with-icon select {
   padding-left: 41px;
@@ -793,7 +798,7 @@ select option {
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
-  color: #8FA1BC;
+  color: var(--sub);
   pointer-events: none;
 }
 .field-caret {
@@ -801,7 +806,7 @@ select option {
 }
 .field-leading {
   left: 13px;
-  color: #bfc0c8;
+  color: var(--sub);
 }
 .frequency-value {
   display: flex;
@@ -815,8 +820,9 @@ select option {
 }
 .frequency-value > input {
   width: 45px;
-  color: #ededf1;
+  color: var(--text);
   font-size: 14px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   text-align: right;
   background: transparent;
@@ -824,8 +830,9 @@ select option {
 }
 .frequency-value > span,
 .freq-scale {
-  color: #9799a3;
+  color: var(--sub);
   font-size: 12px;
+  font-weight: 500;
 }
 .frequency-control input[type="range"] {
   display: block;
@@ -2228,7 +2235,12 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible, summary:focus-v
   border-color: #2B2925;
   color: #F4F1EA;
 }
-.field-panel .panel-title h2,
+.field-panel .panel-title h2 {
+  color: var(--text);
+}
+.field-panel .panel-title .info-btn {
+  color: var(--sub);
+}
 .field-panel .field-metric div {
   color: #F4F1EA;
 }
